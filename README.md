@@ -107,6 +107,8 @@ Keep this terminal open. Visit `http://localhost:3000`.
 
 The checked-in `frontend\.env.local.example` shows the local API URL. For a public deployment, set `NEXT_PUBLIC_API_URL` to the backend's public HTTPS base URL before building the frontend (for example, `https://api.example.com`). This value is embedded in the frontend at build time; `127.0.0.1` is only suitable when the browser and backend are on the same computer.
 
+To use the same preview data as the Vercel app from the local frontend, set `frontend/.env.local` to `NEXT_PUBLIC_API_URL=http://localhost:3000` and `DEV_API_PROXY_TARGET=https://table-tennis-station-api-preview.onrender.com`. The Next.js development server proxies local `/api/*` requests to the preview backend. Restart the frontend after changing these values. Local actions will then read and write shared preview data instead of the local SQLite database.
+
 Set the backend's `FRONTEND_ORIGINS` to a comma-separated list of the exact frontend origins allowed to call the API, such as `https://station.example.com`. The API health endpoint returns HTTP 200 after `SELECT 1` succeeds against the configured database and HTTP 503 when the database is unavailable.
 
 The regional selector changes date and number formatting only. The interface text remains English; translations and a language switch are not included yet. The interface includes animated entrances, hover feedback, and a sponsor-category panel near the footer; operating-system reduced-motion preferences are respected.

@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 
-const API = (process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV==="development"?"http://127.0.0.1:8000":"")).replace(/\/+$/,"");
+const useDevApiProxy = process.env.NODE_ENV==="development"&&process.env.NEXT_PUBLIC_API_URL==="http://localhost:3000";
+const API = useDevApiProxy?"":(process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV==="development"?"http://127.0.0.1:8000":"")).replace(/\/+$/,"");
+const apiConfigured = Boolean(API)||useDevApiProxy;
 const REGIONAL_FORMATS=[
   {value:"en-US",label:"English · US"},
   {value:"en-GB",label:"English · UK"},
@@ -102,7 +104,7 @@ export default function Home() {
   );
 
   async function loadAll(t=token) {
-    if(!API){
+    if(!apiConfigured){
       setBackendHealth(null);
       setApiError("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");
       return;
@@ -292,7 +294,7 @@ export default function Home() {
   }
   async function submitAuth(e:React.FormEvent) {
     e.preventDefault();setNotice("");setAuthMessage("");
-    if(!API){setAuthMessage("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
+    if(!apiConfigured){setAuthMessage("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
     try{
       const path=authMode==="register"?"register":"login";
       const normalizedEmail=email.trim().toLowerCase();
