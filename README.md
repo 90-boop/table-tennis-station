@@ -81,6 +81,8 @@ $env:ADMIN_PASSWORD="Choose-A-Private-Password-At-Least-12"
 
 Replace the email and password values with your own. Do not send your password, API keys, or `.env` contents to anyone. Keep this terminal separate from the running server terminal.
 
+This command is for initial administrator provisioning. After signing in, use **Administration → Account Security** to change the admin email or password; the current password is required to save changes.
+
 ### 4. Start the backend
 
 Use the first terminal. If it is not already in `backend`, run `cd backend`. Then run:

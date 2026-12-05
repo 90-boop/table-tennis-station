@@ -78,6 +78,13 @@ export default function Home() {
   const [profilePhotoUrl,setProfilePhotoUrl] = useState("");
   const [profilePhotoError,setProfilePhotoError] = useState("");
   const [photoReload,setPhotoReload] = useState(0);
+  const [adminEmail,setAdminEmail] = useState("");
+  const [currentAdminPassword,setCurrentAdminPassword] = useState("");
+  const [newAdminPassword,setNewAdminPassword] = useState("");
+  const [confirmAdminPassword,setConfirmAdminPassword] = useState("");
+  const [adminCredentialsError,setAdminCredentialsError] = useState("");
+  const [adminCredentialsSuccess,setAdminCredentialsSuccess] = useState("");
+  const [adminCredentialsBusy,setAdminCredentialsBusy] = useState(false);
   const profilePhotoInput = useRef<HTMLInputElement>(null);
   const [apiError,setApiError] = useState("");
   const [backendHealth,setBackendHealth] = useState<BackendHealth|null>(null);
@@ -134,6 +141,15 @@ export default function Home() {
     setLocale(selection.value);
     setLocaleReady(true);
   },[]);
+  useEffect(()=>{
+    if(section!=="Account Security"||user?.role!=="admin") return;
+    setAdminEmail(user.email);
+    setCurrentAdminPassword("");
+    setNewAdminPassword("");
+    setConfirmAdminPassword("");
+    setAdminCredentialsError("");
+    setAdminCredentialsSuccess("");
+  },[section,user?.role]);
   useEffect(()=>{
     if(localeReady)localStorage.setItem("tts_locale",locale);
   },[locale,localeReady]);
@@ -351,6 +367,73 @@ export default function Home() {
       setNotice(error instanceof Error?error.message:"Could not save your performance notes.");
     }
   }
+  async function saveAdminCredentials(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    setAdminCredentialsError("");
+    setAdminCredentialsSuccess("");
+    if(user?.role!=="admin"){
+      setAdminCredentialsError("Administrator access is required.");
+      return;
+    }
+    if(!API){
+      setAdminCredentialsError("Backend URL is not configured for this deployment.");
+      return;
+    }
+    const nextEmail=adminEmail.trim().toLowerCase();
+    const nextPassword=newAdminPassword||null;
+    const emailChanged=nextEmail!==user.email.toLowerCase();
+    if(!nextEmail){
+      setAdminCredentialsError("Enter a valid admin email.");
+      return;
+    }
+    if(nextPassword&&nextPassword!==confirmAdminPassword){
+      setAdminCredentialsError("The new password and confirmation do not match.");
+      return;
+    }
+    if(!nextPassword&&confirmAdminPassword){
+      setAdminCredentialsError("Enter a new password before confirming it.");
+      return;
+    }
+    if(nextEmail===user.email.toLowerCase()&&!nextPassword){
+      setAdminCredentialsError("Enter a new email or password before saving.");
+      return;
+    }
+    setAdminCredentialsBusy(true);
+    try{
+      const response=await fetch(`${API}/api/auth/admin/credentials`,{
+        method:"PUT",
+        headers,
+        body:JSON.stringify({
+          current_password:currentAdminPassword,
+          email:emailChanged?nextEmail:null,
+          new_password:nextPassword
+        })
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"Could not update the administrator account.");
+      if(!data.user||typeof data.user.id!=="number"||typeof data.user.full_name!=="string"
+        ||typeof data.user.email!=="string"||data.user.role!=="admin"){
+        throw new Error("The server returned an invalid account response.");
+      }
+      const updatedUser:User=data.user;
+      setUser(updatedUser);
+      setAdminEmail(updatedUser.email);
+      setCurrentAdminPassword("");
+      setNewAdminPassword("");
+      setConfirmAdminPassword("");
+      const activeStorage=localStorage.getItem("tts_token")===token?localStorage:sessionStorage;
+      activeStorage.setItem("tts_user",JSON.stringify(updatedUser));
+      setAdminCredentialsSuccess(emailChanged&&nextPassword
+        ?"Admin email and password updated. Use them the next time you sign in."
+        :emailChanged
+          ?"Admin email updated. Use it the next time you sign in."
+          :"Admin password updated. Use it the next time you sign in.");
+    }catch(error){
+      setAdminCredentialsError(error instanceof Error?error.message:"Could not update the administrator account.");
+    }finally{
+      setAdminCredentialsBusy(false);
+    }
+  }
   async function uploadProfilePhoto(event:React.ChangeEvent<HTMLInputElement>){
     const file=event.target.files?.[0];
     event.target.value="";
@@ -479,7 +562,7 @@ export default function Home() {
       <div className="side-label">WORKSPACE</div>
       <nav className="sidebar-nav" aria-label="Workspace navigation">
         {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>setSection(n)}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
-        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span>⚙</span>Manage Station</button></>}
+        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span>⚙</span>Manage Station</button><button className={`nav-item ${section==="Account Security"?"active":""}`} onClick={()=>setSection("Account Security")}><span>◈</span>Account Security</button></>}
       </nav>
       <div className="sidebar-bottom">{backendHealth?.status==="ok"&&<div className="status-dot"/>}{backendHealth?.status==="ok"?"Station API connected":apiError?"Station API unavailable":"Checking station API"}<small>{backendHealth?`${backendHealth.database.toUpperCase()} · API v${backendHealth.version}`:"Service status"}</small></div>
     </aside>
@@ -684,6 +767,21 @@ export default function Home() {
             <div className="tournament-actions"><button className="primary-btn" onClick={()=>profilePhotoInput.current?.click()}>Choose photo</button><button className="outline-btn" disabled={!profilePhotoUrl} onClick={()=>void removeProfilePhoto()}>Remove photo</button></div>
             {profilePhotoError&&<p className="warning-note" role="alert">{profilePhotoError}</p>}
           </div>
+        </div>
+      </div>}
+      {section==="Account Security"&&admin&&<div className="content">
+        <div className="section-heading"><div><span className="kicker">ADMINISTRATOR ACCOUNT</span><h2>Account security</h2><p className="muted">Change the email used to sign in or set a new password.</p></div></div>
+        <div className="panel form-panel">
+          <PanelTitle title="Update admin credentials" subtitle="Your current password is required to save any changes."/>
+          {adminCredentialsError&&<p className="warning-note" role="alert">{adminCredentialsError}</p>}
+          {adminCredentialsSuccess&&<p className="muted" role="status">{adminCredentialsSuccess}</p>}
+          <form className="form-grid" onSubmit={saveAdminCredentials}>
+            <Field label="Admin email"><input required type="email" autoComplete="email" value={adminEmail} onChange={event=>setAdminEmail(event.target.value)}/></Field>
+            <Field label="Current password"><input required type="password" autoComplete="current-password" maxLength={128} value={currentAdminPassword} onChange={event=>setCurrentAdminPassword(event.target.value)}/></Field>
+            <Field label="New password (optional, at least 12 characters)"><input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={newAdminPassword} onChange={event=>setNewAdminPassword(event.target.value)}/></Field>
+            <Field label="Confirm new password"><input type="password" autoComplete="new-password" minLength={newAdminPassword?12:undefined} maxLength={128} value={confirmAdminPassword} onChange={event=>setConfirmAdminPassword(event.target.value)}/></Field>
+            <button className="primary-btn" type="submit" disabled={adminCredentialsBusy}>{adminCredentialsBusy?"Saving…":"Save account changes"}</button>
+          </form>
         </div>
       </div>}
       {section==="Calendar"&&(

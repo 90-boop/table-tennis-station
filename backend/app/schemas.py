@@ -18,6 +18,11 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(max_length=128)
 
+class AdminCredentialsUpdateIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    email: EmailStr | None = None
+    new_password: str | None = Field(default=None, min_length=12, max_length=128)
+
 class PlayerIn(BaseModel):
     full_name: str
     email: str = ""

@@ -136,6 +136,55 @@ def me(authorization: str | None = Header(default=None), db: Session = Depends(g
     return {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role,
             "player_id": player.id if player else None}
 
+@app.put("/api/auth/admin/credentials")
+def update_admin_credentials(
+    body: schemas.AdminCredentialsUpdateIn,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    user = admin_required(authorization, db)
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(401, "Current password is incorrect.")
+
+    next_email = body.email.lower().strip() if body.email is not None else user.email
+    email_changed = next_email != user.email
+    password_changed = body.new_password is not None
+    if not email_changed and not password_changed:
+        raise HTTPException(400, "Enter a new email or password before saving.")
+
+    if email_changed:
+        existing_user = db.scalar(
+            select(models.User).where(
+                models.User.email == next_email,
+                models.User.id != user.id,
+            )
+        )
+        if existing_user:
+            raise HTTPException(409, "An account with this email already exists.")
+        user.email = next_email
+        player = db.scalar(select(models.Player).where(models.Player.user_id == user.id))
+        if player:
+            player.email = next_email
+
+    if body.new_password is not None:
+        user.password_hash = hash_password(body.new_password)
+
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(409, "An account with this email already exists.") from error
+    db.refresh(user)
+    return {
+        "message": "Administrator account updated.",
+        "user": {
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+            "role": user.role,
+        },
+    }
+
 @app.get("/api/player/profile/photo")
 def get_my_profile_photo(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     user = user_from_header(authorization, db)

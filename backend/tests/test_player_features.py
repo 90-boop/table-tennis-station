@@ -21,7 +21,7 @@ from app.database import Base, get_db
 from app.fixture_ai import recommend_seed_order
 from app.main import app
 from app.profile_media import save_profile_photo
-from app.security import create_token
+from app.security import create_token, hash_password, verify_password
 from app.tournament_fixtures import (
     advance_elimination_winner,
     build_round_robin,
@@ -91,6 +91,95 @@ class PlayerFeatureTests(unittest.TestCase):
         db.add(tournament)
         db.flush()
         return tournament
+
+    def test_admin_can_update_email_and_password_with_current_password(self) -> None:
+        admin_id = self.users["Administrator"][0].id
+        with self.Session() as db:
+            admin = db.get(models.User, admin_id)
+            admin.password_hash = hash_password("existing-admin-password")
+            db.commit()
+
+        response = self.client.put(
+            "/api/auth/admin/credentials",
+            headers=self._auth("Administrator"),
+            json={
+                "current_password": "existing-admin-password",
+                "email": "new-admin@example.com",
+                "new_password": "fresh-admin-password-2026",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["user"]["email"], "new-admin@example.com")
+        with self.Session() as db:
+            admin = db.get(models.User, admin_id)
+            self.assertEqual(admin.email, "new-admin@example.com")
+            self.assertTrue(verify_password("fresh-admin-password-2026", admin.password_hash))
+
+        password_only = self.client.put(
+            "/api/auth/admin/credentials",
+            headers=self._auth("Administrator"),
+            json={
+                "current_password": "fresh-admin-password-2026",
+                "new_password": "another-admin-password-2026",
+            },
+        )
+        self.assertEqual(password_only.status_code, 200)
+
+        no_change = self.client.put(
+            "/api/auth/admin/credentials",
+            headers=self._auth("Administrator"),
+            json={"current_password": "another-admin-password-2026"},
+        )
+        self.assertEqual(no_change.status_code, 400)
+
+        login = self.client.post(
+            "/api/auth/login",
+            json={"email": "new-admin@example.com", "password": "another-admin-password-2026"},
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.json()["user"]["role"], "admin")
+
+    def test_admin_credential_update_requires_owner_and_current_password(self) -> None:
+        admin_id = self.users["Administrator"][0].id
+        with self.Session() as db:
+            admin = db.get(models.User, admin_id)
+            admin.password_hash = hash_password("existing-admin-password")
+            db.commit()
+
+        invalid_password = self.client.put(
+            "/api/auth/admin/credentials",
+            headers=self._auth("Administrator"),
+            json={"current_password": "incorrect-password", "email": "changed@example.com"},
+        )
+        self.assertEqual(invalid_password.status_code, 401)
+
+        player_request = self.client.put(
+            "/api/auth/admin/credentials",
+            headers=self._auth("Player One"),
+            json={"current_password": "anything", "email": "changed@example.com"},
+        )
+        self.assertEqual(player_request.status_code, 403)
+
+        with self.Session() as db:
+            db.add(models.User(
+                full_name="Email Collision",
+                email="collision@example.com",
+                password_hash="test",
+                role="player",
+            ))
+            db.commit()
+        duplicate_email = self.client.put(
+            "/api/auth/admin/credentials",
+            headers=self._auth("Administrator"),
+            json={"current_password": "existing-admin-password", "email": "collision@example.com"},
+        )
+        self.assertEqual(duplicate_email.status_code, 409)
+
+        with self.Session() as db:
+            admin = db.get(models.User, admin_id)
+            self.assertEqual(admin.email, "administrator@example.test")
+            self.assertTrue(verify_password("existing-admin-password", admin.password_hash))
 
     def test_self_assessment_owner_write_admin_read_and_other_player_denied(self) -> None:
         player = self.users["Player One"][1]
