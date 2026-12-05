@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.reset_admin_password import _prompt_render_database_url, reset_existing_admin_password
+from app.reset_admin_password import prompt_render_database_url, reset_existing_admin_password
 from app.security import verify_password
 
 
@@ -52,7 +52,7 @@ def test_reset_prompts_for_a_render_postgresql_url_without_echoing_it(monkeypatc
     database_url = "postgresql://test-user:test-password@db.oregon-postgres.render.com/ttstation"
     monkeypatch.setattr("app.reset_admin_password.getpass.getpass", lambda _: database_url)
 
-    assert _prompt_render_database_url() == (database_url, "db.oregon-postgres.render.com")
+    assert prompt_render_database_url() == (database_url, "db.oregon-postgres.render.com")
 
 
 def test_reset_rejects_non_render_database_urls(monkeypatch):
@@ -62,7 +62,7 @@ def test_reset_rejects_non_render_database_urls(monkeypatch):
     )
 
     with pytest.raises(SystemExit, match="Render external PostgreSQL URL"):
-        _prompt_render_database_url()
+        prompt_render_database_url()
 
 
 def test_reset_rejects_short_passwords_without_committing():

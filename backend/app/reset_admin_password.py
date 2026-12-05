@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from .models import User
 
 
-def _prompt_render_database_url() -> tuple[str, str]:
+def prompt_render_database_url() -> tuple[str, str]:
     database_url = getpass.getpass("Render external PostgreSQL URL (hidden): ").strip()
     parsed_url = urlsplit(database_url)
     hostname = parsed_url.hostname
@@ -40,7 +40,7 @@ def reset_existing_admin_password(db: Session, user: User | None, new_password: 
 
 
 def main() -> None:
-    database_url, database_host = _prompt_render_database_url()
+    database_url, database_host = prompt_render_database_url()
     previous_database_url = os.environ.get("DATABASE_URL")
     os.environ["DATABASE_URL"] = database_url
 
