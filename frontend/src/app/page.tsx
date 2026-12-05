@@ -283,7 +283,9 @@ export default function Home() {
     setAuthMode(mode);setAuthRole(role);setAuthMessage("");setShowPassword(false);setAuthOpen(true);
   }
   function selectAuthRole(role:"player"|"admin"){
-    setAuthRole(role);setAuthMode("login");setAuthMessage("");setPassword("");setShowPassword(false);
+    setAuthRole(role);setAuthMode("login");setAuthMessage("");
+    if(authMode==="register") setPassword("");
+    setShowPassword(false);
   }
   function togglePlayerAuthMode(){
     setAuthRole("player");setAuthMode(authMode==="register"?"login":"register");setAuthMessage("");setPassword("");setShowPassword(false);
