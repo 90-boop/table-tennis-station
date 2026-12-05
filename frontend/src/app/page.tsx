@@ -456,8 +456,10 @@ export default function Home() {
     <aside className="sidebar">
       <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div></div>
       <div className="side-label">WORKSPACE</div>
-      {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>setSection(n)}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
-      {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span>⚙</span>Manage Station</button></>}
+      <nav className="sidebar-nav" aria-label="Workspace navigation">
+        {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>setSection(n)}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
+        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span>⚙</span>Manage Station</button></>}
+      </nav>
       <div className="sidebar-bottom">{backendHealth?.status==="ok"&&<div className="status-dot"/>}{backendHealth?.status==="ok"?"Station API connected":apiError?"Station API unavailable":"Checking station API"}<small>{backendHealth?`${backendHealth.database.toUpperCase()} · API v${backendHealth.version}`:"Service status"}</small></div>
     </aside>
     <section className="main-area">
