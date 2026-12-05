@@ -556,7 +556,7 @@ export default function Home() {
     {label:"Footwork",value:performance.skill_ratings.footwork}
   ]:[];
   return (
-    <main className={`app-shell ${admin||(authOpen&&authRole==="admin")?"admin-theme":"player-theme"}`}>
+    <main className="app-shell player-theme">
     <aside className="sidebar">
       <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div></div>
       <div className="side-label">WORKSPACE</div>
