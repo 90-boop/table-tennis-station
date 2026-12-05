@@ -37,6 +37,7 @@ type PlayerPerformance = {
 type SkillRatingDraft = {serve:string;forehand:string;backhand:string;footwork:string};
 type FixtureRow = {id:number;round_number:number;match_number:number;player_a:string;player_b:string;status:string;score_a:number|null;score_b:number|null;winner:string};
 type TournamentFixtures = {tournament_id:number;fixture_format:string;seed_order:{seed:number;player_id:number;player_name:string}[];fixtures:FixtureRow[];can_regenerate:boolean;seeding_engine:string};
+class SessionExpiredError extends Error {}
 
 export default function Home() {
   const [section,setSection] = useState("Overview");
@@ -103,6 +104,25 @@ export default function Home() {
     [token]
   );
 
+  function handleExpiredSession() {
+    const expiredRole = user?.role === "admin" ? "admin" : "player";
+    localStorage.removeItem("tts_token");
+    localStorage.removeItem("tts_user");
+    sessionStorage.removeItem("tts_token");
+    sessionStorage.removeItem("tts_user");
+    setToken("");
+    setUser(null);
+    setSection("Overview");
+    setAuthMode("login");
+    setAuthRole(expiredRole);
+    setAuthMessage(`Your ${expiredRole} session expired. Please sign in again.`);
+    setPassword("");
+    setShowPassword(false);
+    setAuthOpen(true);
+    setNotice("");
+    setApiError("");
+  }
+
   async function loadAll(t=token) {
     if(!apiConfigured){
       setBackendHealth(null);
@@ -114,6 +134,7 @@ export default function Home() {
     try{
       const results=await Promise.all(paths.map(async path=>{
         const response=await fetch(`${API}/api/${path}`,{headers:h,cache:"no-store"});
+        if(response.status===401&&t) throw new SessionExpiredError();
         if(!response.ok) throw new Error(`${path} request failed (HTTP ${response.status}).`);
         return response.json();
       }));
@@ -122,6 +143,10 @@ export default function Home() {
       setBackendHealth(results[6]);
       setApiError("");
     }catch(error){
+      if(error instanceof SessionExpiredError){
+        handleExpiredSession();
+        return;
+      }
       setBackendHealth(null);
       setApiError(error instanceof Error?`Station data could not be refreshed: ${error.message}`:"Station data could not be refreshed.");
     }
