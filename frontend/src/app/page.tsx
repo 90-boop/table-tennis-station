@@ -2,41 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import {
-  Activity,
-  ArrowDownRight,
-  ArrowUpRight,
-  BarChart3,
-  CalendarDays,
-  Eye,
-  EyeOff,
-  Heart,
-  LayoutDashboard,
-  Percent,
-  Radio,
-  Settings,
-  ShieldCheck,
-  Star,
-  Swords,
-  TrendingUp,
-  Trophy,
-  Users,
-  X,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 
-const NAV_ICONS: Record<string, LucideIcon> = {
-  Overview: LayoutDashboard,
-  Players: Users,
-  Tournaments: Trophy,
-  "Live Arena": Radio,
-  Calendar: CalendarDays,
-  Rankings: TrendingUp,
-  Matches: Swords,
-  Performance: Activity,
-  Insights: BarChart3,
-  "Player Settings": Settings,
-};
 const useDevApiProxy = process.env.NODE_ENV==="development"&&process.env.NEXT_PUBLIC_API_URL==="http://localhost:3000";
 const API = useDevApiProxy?"":(process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV==="development"?"http://127.0.0.1:8000":"")).replace(/\/+$/,"");
 const apiConfigured = Boolean(API)||useDevApiProxy;
@@ -600,8 +566,8 @@ export default function Home() {
       <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div></div>
       <div className="side-label">WORKSPACE</div>
       <nav className="sidebar-nav" aria-label="Workspace navigation">
-        {nav.map(n=>{const Icon=NAV_ICONS[n]??LayoutDashboard;return <button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>setSection(n)}><span><Icon size={18} strokeWidth={1.8} aria-hidden="true"/></span>{n}</button>})}
-        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span><Settings size={18} strokeWidth={1.8} aria-hidden="true"/></span>Manage Station</button><button className={`nav-item ${section==="Account Security"?"active":""}`} onClick={()=>setSection("Account Security")}><span><ShieldCheck size={18} strokeWidth={1.8} aria-hidden="true"/></span>Account Security</button></>}
+        {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>setSection(n)}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
+        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span>⚙</span>Manage Station</button><button className={`nav-item ${section==="Account Security"?"active":""}`} onClick={()=>setSection("Account Security")}><span>◈</span>Account Security</button></>}
       </nav>
       <div className="sidebar-bottom">{backendHealth?.status==="ok"&&<div className="status-dot"/>}{backendHealth?.status==="ok"?"Station API connected":apiError?"Station API unavailable":"Checking station API"}<small>{backendHealth?`${backendHealth.database.toUpperCase()} · API v${backendHealth.version}`:"Service status"}</small></div>
     </aside>
@@ -615,11 +581,11 @@ export default function Home() {
           {user?<><div className="user-pill"><div className="avatar">{user.full_name[0]?.toUpperCase()}</div><div><b>{user.full_name}</b><small>{user.role==="admin"?"Administrator":"Player"}</small></div></div><button className="outline-btn" onClick={logout}>Sign out</button></>:<><button className="outline-btn" onClick={()=>openAuth()}>Log in</button><button className="primary-btn" onClick={()=>openAuth("register")}>Join station</button></>}
         </div>
       </header>
-      {notice&&<div className="notice" onClick={()=>setNotice("")}>{notice}<button type="button" aria-label="Dismiss notification"><X size={16} aria-hidden="true"/></button></div>}
+      {notice&&<div className="notice" onClick={()=>setNotice("")}>{notice}<button>×</button></div>}
       {apiError&&<div className="notice" role="alert"><span>{apiError}</span><button onClick={()=>loadAll(token)}>Retry</button></div>}
       {section==="Overview"&&<div className="content">
-        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Every player has<br/><em>a place to rise.</em></h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>openAuth("register")}>Create player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Explore tournaments →</button></div></div><div className="hero-mark"><Image src="/images/hero/table-tennis-arena.svg" alt="Original illustration of a table-tennis table, paddle, net, and ball in an arena" width={600} height={380} priority/><span className="hero-image-caption">ONE TABLE. ONE COMMUNITY.</span></div></div>
-        <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon={Users}/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon={Trophy}/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon={CalendarDays}/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon={Swords}/></div>
+        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Every player has<br/><em>a place to rise.</em></h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>openAuth("register")}>Create player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Explore tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
+        <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon="♟"/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon="🏆"/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon="▦"/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon="◎"/></div>
         <div className="live-strip" onClick={()=>setSection("Live Arena")} role="button" tabIndex={0}><span className="live-pulse"></span><b>LIVE TOURNAMENT ARENA</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} match(es) currently live` : "No live matches at the moment"}</span><strong>Open arena ↗</strong></div>
         <div className="section-heading"><div><span className="kicker">AT A GLANCE</span><h2>What's happening</h2></div><button className="text-btn" onClick={()=>setSection("Calendar")}>View calendar →</button></div>
         <div className="two-grid">
@@ -759,10 +725,10 @@ export default function Home() {
           {performanceError&&<p className="warning-note" role="alert">{performanceError}</p>}
           {performance&&<>
             <div className="stats-grid">
-              <Stat label="Completed singles" value={formatNumber(performance.match_results.matches_played)} icon={Activity}/>
-              <Stat label="Wins" value={formatNumber(performance.match_results.wins)} icon={ArrowUpRight}/>
-              <Stat label="Losses" value={formatNumber(performance.match_results.losses)} icon={ArrowDownRight}/>
-              <Stat label="Win rate (%)" value={`${formatNumber(performance.match_results.win_rate)}%`} icon={Percent}/>
+              <Stat label="Completed singles" value={formatNumber(performance.match_results.matches_played)} icon="◎"/>
+              <Stat label="Wins" value={formatNumber(performance.match_results.wins)} icon="↗"/>
+              <Stat label="Losses" value={formatNumber(performance.match_results.losses)} icon="↘"/>
+              <Stat label="Win rate (%)" value={`${formatNumber(performance.match_results.win_rate)}%`} icon="%"/>
             </div>
             <div className="two-grid">
               <div className="panel chart-panel">
@@ -877,16 +843,16 @@ export default function Home() {
           <div><span className="kicker">GROW THE GAME</span><h2 id="sponsor-title">Sponsor categories</h2><p>Partner with Table Tennis Station to support players, competitions, and local table tennis.</p></div>
         </div>
         <div className="sponsor-grid">
-          <article className="sponsor-card"><span className="sponsor-category"><Star size={14} aria-hidden="true"/> Premier</span><h3>Presenting Partner</h3><p>Support the station and connect your brand with the wider table tennis community.</p></article>
-          <article className="sponsor-card"><span className="sponsor-category"><Trophy size={14} aria-hidden="true"/> Tournament</span><h3>Competition Partner</h3><p>Help make tournaments, player development, and match-day experiences possible.</p></article>
-          <article className="sponsor-card"><span className="sponsor-category"><Heart size={14} aria-hidden="true"/> Community</span><h3>Community Partner</h3><p>Encourage access, participation, and a welcoming place for players at every level.</p></article>
+          <article className="sponsor-card"><span className="sponsor-category">✦ Premier</span><h3>Presenting Partner</h3><p>Support the station and connect your brand with the wider table tennis community.</p></article>
+          <article className="sponsor-card"><span className="sponsor-category">🏆 Tournament</span><h3>Competition Partner</h3><p>Help make tournaments, player development, and match-day experiences possible.</p></article>
+          <article className="sponsor-card"><span className="sponsor-category">♥ Community</span><h3>Community Partner</h3><p>Encourage access, participation, and a welcoming place for players at every level.</p></article>
         </div>
       </section>}
       <footer className="footer"><span>© {new Intl.NumberFormat(locale,{useGrouping:false}).format(new Date().getFullYear())} Table Tennis Station</span><div><a href="/terms">Terms & Conditions</a><a href="/privacy">Privacy Policy</a>{API&&<a href={`${API}/docs`} target="_blank" rel="noreferrer">API docs ↗</a>}</div></footer>
     </section>
     {authOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}>
       <div className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-        <button className="close" type="button" aria-label="Close sign in" onClick={()=>setAuthOpen(false)}><X size={20} aria-hidden="true"/></button>
+        <button className="close" type="button" aria-label="Close sign in" onClick={()=>setAuthOpen(false)}>×</button>
         <div className="modal-brand"><div className="auth-logo-stage"><Image src="/logo.webp" alt="Table Tennis Station logo" width={112} height={112}/></div><span>TABLE TENNIS STATION</span></div>
         <span className="kicker">{authMode==="register"?"PLAYER REGISTRATION":authRole==="admin"?"ADMINISTRATOR ACCESS":"WELCOME BACK"}</span>
         <h2 id="auth-title">{authMode==="register"?"Create your player account":authRole==="admin"?"Administrator login":"Player login"}</h2>
@@ -920,7 +886,7 @@ export default function Home() {
           <Field label={authMode==="register"?"Password (at least 12 characters)":"Password"}>
             <div className="password-field">
               <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
-              <button className="toggle-password" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={18} aria-hidden="true"/>:<Eye size={18} aria-hidden="true"/>}</button>
+              <button className="toggle-password" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}><span aria-hidden="true">{showPassword?"◉":"◎"}</span></button>
             </div>
           </Field>
           {authMode==="login"&&<div className="auth-login-options">
@@ -938,7 +904,7 @@ export default function Home() {
   );
 }
 
-function Stat({label,value,icon:Icon}:{label:string;value:string|number;icon:LucideIcon}){return <div className="stat-card"><span aria-hidden="true"><Icon size={20} strokeWidth={1.8}/></span><div><strong>{value}</strong><small>{label}</small></div></div>}
+function Stat({label,value,icon}:{label:string;value:string|number;icon:string}){return <div className="stat-card"><span>{icon}</span><div><strong>{value}</strong><small>{label}</small></div></div>}
 function PanelTitle({title,subtitle}:{title:string;subtitle:string}){return <div className="panel-title"><div><h3>{title}</h3><p>{subtitle}</p></div></div>}
 function Empty({text}:{text:string}){return <div className="empty">{text}</div>}
 function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="field"><span>{label}</span>{children}</label>}
