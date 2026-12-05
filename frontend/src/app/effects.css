@@ -981,3 +981,70 @@ button:active {
     height: 112px;
   }
 }
+
+.nav-item span {
+  display: inline-flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  filter: none;
+  color: var(--accent2);
+}
+
+.nav-item:hover span {
+  transform: translateY(-2px) scale(1.06);
+}
+
+.stat-card > span,
+.admin-theme .stat-card > span {
+  background: linear-gradient(145deg, #126bfa, #11c9a0);
+  color: #f4f7fc;
+  box-shadow: 0 8px 20px #126bfa3d;
+  transform: none;
+}
+
+.hero-mark {
+  width: min(42%, 430px);
+  height: 250px;
+  overflow: hidden;
+  border: 1px solid #61a8ff66;
+  border-radius: 20px;
+  background: #081426;
+  box-shadow: 0 22px 55px #0007, 0 0 36px #126bfa30;
+}
+
+.hero-mark img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  mix-blend-mode: normal;
+  filter: none;
+  animation: none;
+}
+
+.hero-image-caption {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 2;
+  padding: 6px 9px;
+  border: 1px solid #ffffff24;
+  border-radius: 999px;
+  background: #081426d9;
+  color: #dceaff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.sponsor-category svg {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 760px) {
+  .hero-mark {
+    width: 100%;
+    height: 180px;
+  }
+}
