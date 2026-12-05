@@ -75,6 +75,33 @@ class PlayerFeatureTests(unittest.TestCase):
         user = self.users[name][0]
         return {"Authorization": f"Bearer {create_token(user.id, user.role)}"}
 
+    def test_public_player_list_hides_private_fields_from_non_admins(self) -> None:
+        public_player = self.users["Player One"][1]
+        public_response = self.client.get("/api/players", params={"q": "Player One"})
+        self.assertEqual(public_response.status_code, 200)
+        public_profile = public_response.json()[0]
+        self.assertEqual(public_profile["id"], public_player.id)
+        self.assertNotIn("email", public_profile)
+        self.assertNotIn("phone", public_profile)
+        self.assertNotIn("date_of_birth", public_profile)
+        self.assertNotIn("user_id", public_profile)
+
+        player_response = self.client.get(
+            "/api/players",
+            params={"q": "Player One"},
+            headers=self._auth("Player Two"),
+        )
+        self.assertEqual(player_response.status_code, 200)
+        self.assertNotIn("email", player_response.json()[0])
+
+        admin_response = self.client.get(
+            "/api/players",
+            params={"q": "Player One"},
+            headers=self._auth("Administrator"),
+        )
+        self.assertEqual(admin_response.status_code, 200)
+        self.assertEqual(admin_response.json()[0]["email"], public_player.email)
+
     def _tournament(self, db, fixture_format: str = "single_elimination") -> models.Tournament:
         start = date.today() + timedelta(days=14)
         tournament = models.Tournament(

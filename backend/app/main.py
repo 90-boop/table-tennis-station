@@ -84,6 +84,16 @@ def serialize(obj):
     data = {c.name: getattr(obj, c.name) for c in obj.__table__.columns}
     return {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in data.items()}
 
+def serialize_public_player(player: models.Player) -> dict:
+    return {
+        "id": player.id,
+        "full_name": player.full_name,
+        "category": player.category,
+        "club": player.club,
+        "district": player.district,
+        "active": player.active,
+    }
+
 @app.get("/api/health")
 def health():
     try:
@@ -229,13 +239,23 @@ def delete_my_profile_photo(authorization: str | None = Header(default=None), db
     return {"message": "Profile photo removed."}
 
 @app.get("/api/players")
-def list_players(q: str = "", limit: int = 100, offset: int = 0, db: Session = Depends(get_db)):
+def list_players(
+    q: str = "",
+    limit: int = 100,
+    offset: int = 0,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
     limit = max(1, min(limit, 500))
     offset = max(0, offset)
     query = select(models.Player).where(models.Player.active == True)
     if q:
         query = query.where(models.Player.full_name.ilike(f"%{q}%"))
-    return [serialize(x) for x in db.scalars(query.order_by(models.Player.full_name).offset(offset).limit(limit)).all()]
+    players = db.scalars(query.order_by(models.Player.full_name).offset(offset).limit(limit)).all()
+    user = user_from_header(authorization, db) if authorization else None
+    if user and user.role == "admin":
+        return [serialize(player) for player in players]
+    return [serialize_public_player(player) for player in players]
 
 @app.post("/api/players")
 def add_player(body: schemas.PlayerIn, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):

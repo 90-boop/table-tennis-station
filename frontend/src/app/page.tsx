@@ -321,7 +321,7 @@ export default function Home() {
     if(!API){setNotice("Backend URL is not configured for this deployment.");return false;}
     try{const r=await fetch(`${API}/api/${path}`,{method:"POST",headers,body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.detail||"Request failed");setNotice(success);await loadAll(token);return true}catch(e:any){setNotice(e.message);return false}
   }
-  async function saveRule(){if(!API){setNotice("Backend URL is not configured for this deployment.");return;}try{const r=await fetch(`${API}/api/ranking-rule`,{method:"PUT",headers,body:JSON.stringify({rule_name:"Configured demo win points",points_per_win:Number(points)})});const d=await r.json();if(!r.ok)throw new Error(d.detail);setNotice("Ranking rule saved.");loadAll(token)}catch(e:any){setNotice(e.message)}}
+  async function saveRule(){if(!apiConfigured){setNotice("Backend URL is not configured for this deployment.");return;}try{const r=await fetch(`${API}/api/ranking-rule`,{method:"PUT",headers,body:JSON.stringify({rule_name:"Configured demo win points",points_per_win:Number(points)})});const d=await r.json();if(!r.ok)throw new Error(d.detail);setNotice("Ranking rule saved.");loadAll(token)}catch(e:any){setNotice(e.message)}}
   async function saveSkillRatings(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(user?.role!=="admin"||!performance) return;
