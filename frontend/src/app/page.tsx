@@ -295,7 +295,8 @@ export default function Home() {
     if(!API){setAuthMessage("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
     try{
       const path=authMode==="register"?"register":"login";
-      const payload=authMode==="register"?{full_name:name,email,password,accept_terms:terms,...profile,date_of_birth:profile.date_of_birth||null}:{email,password};
+      const normalizedEmail=email.trim().toLowerCase();
+      const payload=authMode==="register"?{full_name:name,email:normalizedEmail,password,accept_terms:terms,...profile,date_of_birth:profile.date_of_birth||null}:{email:normalizedEmail,password};
       const r=await fetch(`${API}/api/auth/${path}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const data=await r.json();
       if(!r.ok)throw new Error(data.detail||"Unable to continue.");
@@ -879,10 +880,10 @@ export default function Home() {
             <Field label="Club"><input placeholder="Club (optional)" value={profile.club} onChange={e=>setProfile({...profile,club:e.target.value})}/></Field>
             <Field label="District"><input placeholder="District (optional)" value={profile.district} onChange={e=>setProfile({...profile,district:e.target.value})}/></Field>
           </>}
-          <Field label="Email"><input required type="email" autoComplete="email" placeholder="Email" value={email} onChange={e=>setEmail(e.target.value)}/></Field>
+          <Field label="Email"><input required type="email" autoComplete={authMode==="register"?"email":"username"} autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" placeholder="Email" value={email} onChange={e=>setEmail(e.target.value)}/></Field>
           <Field label={authMode==="register"?"Password (at least 12 characters)":"Password"}>
             <div className="password-field">
-              <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
+              <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
               <button className="toggle-password" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}><span aria-hidden="true">{showPassword?"◉":"◎"}</span></button>
             </div>
           </Field>
