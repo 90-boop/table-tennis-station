@@ -750,7 +750,7 @@ export default function Home() {
     {authOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}>
       <div className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button className="close" type="button" aria-label="Close sign in" onClick={()=>setAuthOpen(false)}>×</button>
-        <div className="modal-brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={60} height={60}/><span>TABLE TENNIS STATION</span></div>
+        <div className="modal-brand"><div className="auth-logo-stage"><Image src="/logo.webp" alt="Table Tennis Station logo" width={112} height={112}/></div><span>TABLE TENNIS STATION</span></div>
         <span className="kicker">{authMode==="register"?"PLAYER REGISTRATION":authRole==="admin"?"ADMINISTRATOR ACCESS":"WELCOME BACK"}</span>
         <h2 id="auth-title">{authMode==="register"?"Create your player account":authRole==="admin"?"Administrator login":"Player login"}</h2>
         <p className="muted">{authRole==="admin"?"Admin access is limited to accounts provisioned by the station owner.":"Sign in to your player account or create one below."}</p>

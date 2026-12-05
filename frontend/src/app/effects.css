@@ -22,6 +22,21 @@
   }
 }
 
+@keyframes station-logo-float {
+  0%, 100% {
+    transform: translateY(0) rotateX(4deg) rotateY(-8deg);
+  }
+  50% {
+    transform: translateY(-7px) rotateX(-4deg) rotateY(8deg);
+  }
+}
+
+@keyframes station-logo-orbit {
+  to {
+    transform: rotateX(68deg) rotateZ(360deg);
+  }
+}
+
 @keyframes station-float {
   0%, 100% {
     transform: translateY(0);
@@ -624,6 +639,53 @@ button:active {
   align-items: center;
 }
 
+.auth-logo-stage {
+  position: relative;
+  display: grid;
+  width: 68px;
+  height: 68px;
+  flex: 0 0 auto;
+  place-items: center;
+  perspective: 700px;
+  isolation: isolate;
+}
+
+.auth-logo-stage::before,
+.auth-logo-stage::after {
+  position: absolute;
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.auth-logo-stage::before {
+  inset: 12%;
+  z-index: -1;
+  background: radial-gradient(circle, #f28bb155, #f28bb100 72%);
+  filter: blur(7px);
+}
+
+.auth-logo-stage::after {
+  inset: -5%;
+  border: 1px solid #f28bb145;
+  box-shadow: 0 0 14px #f28bb12b, inset 0 0 12px #f28bb114;
+  transform: rotateX(68deg);
+  animation: station-logo-orbit 12s linear infinite;
+}
+
+.auth-logo-stage img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  filter: drop-shadow(0 8px 12px #f28bb13b);
+  transform-style: preserve-3d;
+  animation: station-logo-float 5s ease-in-out infinite;
+}
+
 .password-field input {
   width: 100%;
   padding-right: 52px;
@@ -749,9 +811,13 @@ button:active {
   }
 
   .modal-brand img {
-    width: 112px;
-    height: 112px;
-    border-radius: 24px;
+    width: 100%;
+    height: 100%;
+  }
+
+  .auth-logo-stage {
+    width: 136px;
+    height: 136px;
   }
 
   .auth-modal > .kicker,
@@ -871,9 +937,6 @@ button:active {
     font-size: 10px;
   }
 
-  .admin-theme .modal-backdrop {
-    background: radial-gradient(ellipse at 50% 15%, #234b8b45, transparent 56%), #080f20fa;
-  }
 }
 
 @media (max-width: 760px) and (max-height: 700px) {
@@ -888,7 +951,12 @@ button:active {
   }
 
   .modal-brand img {
-    width: 88px;
-    height: 88px;
+    width: 100%;
+    height: 100%;
+  }
+
+  .auth-logo-stage {
+    width: 100px;
+    height: 100px;
   }
 }
