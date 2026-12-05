@@ -151,6 +151,17 @@ The root `render.yaml` defines a **free preview**, not production hosting. Rende
 4. Copy the Render API service's HTTPS URL into Vercel's `NEXT_PUBLIC_API_URL`, save it for Production, and redeploy. Verify `https://<render-api-host>/api/health` returns HTTP 200 and test registration/sign-in from the Vercel site.
 5. To create the first administrator, temporarily allowlist your current IP in the Render Postgres network settings, then use its external connection URL locally; do not paste it into chat or commit it. From PowerShell in `backend`, set `DATABASE_URL`, `ADMIN_EMAIL`, and a private `ADMIN_PASSWORD` (at least 12 characters), then run `.\.venv\Scripts\python.exe -m app.create_admin`. Remove the external IP allowlist entry when done. The Render URL is automatically adapted to the installed psycopg 3 driver.
 
+### Recover a lost administrator password
+
+This reset changes only the password of an existing administrator. It will not create an account, promote a player, or change the administrator email.
+
+1. Temporarily allowlist your current IP in the Render Postgres network settings.
+2. From PowerShell in `backend`, run `.\.venv\Scripts\python.exe -m app.reset_admin_password`.
+3. Enter the Render **external** PostgreSQL URL at the hidden prompt, then enter the existing administrator email and a new password twice. The script requires the `RESET` confirmation and refuses non-Render URLs, SQLite, and non-admin accounts.
+4. Remove the external IP allowlist entry and sign in using the new password.
+
+The database URL and password are entered interactively and are not written to a file or printed. Never send either value in chat.
+
 Set `OPENAI_API_KEY` only in Render's backend environment if AI fixture seeding is required. The free Render service may be suspended for unusually high outbound traffic, including external API usage. Never put this key in a Vercel `NEXT_PUBLIC_*` variable.
 
 ## Important limitations — not yet a production federation system

@@ -916,7 +916,7 @@ export default function Home() {
           </Field>
           {authMode==="login"&&<div className="auth-login-options">
             <label className="remember-me"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/><span>Stay signed in</span></label>
-            <button type="button" className="forgot-password" onClick={()=>setAuthMessage("Password recovery is not available in-app yet. Please contact the station administrator.")}>Forgot password?</button>
+            <button type="button" className="forgot-password" onClick={()=>setAuthMessage(authRole==="admin"?"Admin password recovery requires the secure Render database reset steps in the project README.":"Password recovery is not available in-app yet. Please contact the station administrator.")}>Forgot password?</button>
           </div>}
           {authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms & Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}
           <button className="pink-btn full" disabled={authMode==="register"&&!terms}>{authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button>
