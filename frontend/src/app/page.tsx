@@ -758,7 +758,16 @@ export default function Home() {
           <button type="button" className={authRole==="player"?"selected":""} aria-pressed={authRole==="player"} onClick={()=>selectAuthRole("player")}>Player</button>
           <button type="button" className={authRole==="admin"?"selected":""} aria-pressed={authRole==="admin"} onClick={()=>selectAuthRole("admin")}>Admin</button>
         </div>
-        <form onSubmit={submitAuth} className="auth-form">
+        <form
+          onSubmit={submitAuth}
+          onInvalidCapture={event=>{
+            event.preventDefault();
+            setAuthMessage(authMode==="register"
+              ?"Complete the required fields with a valid email and a password of at least 12 characters."
+              :"Enter a valid email and a password of at least 8 characters.");
+          }}
+          className="auth-form"
+        >
           {authMessage&&<p className="auth-message" role="alert">{authMessage}</p>}
           {authMode==="register"&&<>
             <Field label="Full name"><input required minLength={2} autoComplete="name" placeholder="Full name" value={name} onChange={e=>setName(e.target.value)}/></Field>
