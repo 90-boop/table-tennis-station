@@ -43,6 +43,9 @@ export default function Home() {
   const [authMode,setAuthMode] = useState<"login"|"register">("login");
   const [authRole,setAuthRole] = useState<"player"|"admin">("player");
   const [authOpen,setAuthOpen] = useState(false);
+  const [authMessage,setAuthMessage] = useState("");
+  const [rememberMe,setRememberMe] = useState(true);
+  const [showPassword,setShowPassword] = useState(false);
   const [notice,setNotice] = useState("");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
@@ -115,9 +118,10 @@ export default function Home() {
     }
   }
   useEffect(()=>{
-    const t=localStorage.getItem("tts_token");
-    const u=localStorage.getItem("tts_user");
+    const t=localStorage.getItem("tts_token")||sessionStorage.getItem("tts_token");
+    const u=localStorage.getItem("tts_user")||sessionStorage.getItem("tts_user");
     if(t&&u){setToken(t);setUser(JSON.parse(u));}
+    else if(window.matchMedia("(max-width: 760px)").matches){setAuthOpen(true);}
     setAuthReady(true);
   },[]);
   useEffect(()=>{if(authReady)void loadAll(token)},[authReady,token]);
@@ -259,22 +263,39 @@ export default function Home() {
     };
   },[token,user?.role,photoReload]);
 
+  function openAuth(mode:"login"|"register"="login",role:"player"|"admin"="player"){
+    setAuthMode(mode);setAuthRole(role);setAuthMessage("");setShowPassword(false);setAuthOpen(true);
+  }
+  function selectAuthRole(role:"player"|"admin"){
+    setAuthRole(role);setAuthMode("login");setAuthMessage("");setPassword("");setShowPassword(false);
+  }
+  function togglePlayerAuthMode(){
+    setAuthRole("player");setAuthMode(authMode==="register"?"login":"register");setAuthMessage("");setPassword("");setShowPassword(false);
+  }
   async function submitAuth(e:React.FormEvent) {
-    e.preventDefault();setNotice("");
-    if(!API){setNotice("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
+    e.preventDefault();setNotice("");setAuthMessage("");
+    if(!API){setAuthMessage("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
     try{
       const path=authMode==="register"?"register":"login";
       const payload=authMode==="register"?{full_name:name,email,password,accept_terms:terms,...profile,date_of_birth:profile.date_of_birth||null}:{email,password};
       const r=await fetch(`${API}/api/auth/${path}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const data=await r.json();
       if(!r.ok)throw new Error(data.detail||"Unable to continue.");
-      if(authMode==="register"){setNotice("Registration complete. Please sign in with Player Login.");setAuthMode("login");setAuthRole("player");return;}
+      if(authMode==="register"){setAuthMessage("Registration complete. Please sign in with Player Login.");setAuthMode("login");setAuthRole("player");setPassword("");return;}
       if(data.user.role!==authRole) throw new Error(authRole==="admin"?"This account is not an administrator account.":"This is an administrator account. Choose Admin Login.");
-      localStorage.setItem("tts_token",data.access_token);localStorage.setItem("tts_user",JSON.stringify(data.user));
+      const activeStorage=rememberMe?localStorage:sessionStorage;
+      const inactiveStorage=rememberMe?sessionStorage:localStorage;
+      inactiveStorage.removeItem("tts_token");inactiveStorage.removeItem("tts_user");
+      activeStorage.setItem("tts_token",data.access_token);activeStorage.setItem("tts_user",JSON.stringify(data.user));
       setToken(data.access_token);setUser(data.user);setAuthOpen(false);setNotice(`Welcome, ${data.user.full_name}.`);
-    }catch(err:any){setNotice(err.message)}
+    }catch(err:any){setAuthMessage(err instanceof Error?err.message:"Unable to continue.")}
   }
-  function logout(){localStorage.removeItem("tts_token");localStorage.removeItem("tts_user");setToken("");setUser(null);setSection("Overview");setNotice("You have signed out.");}
+  function logout(){
+    localStorage.removeItem("tts_token");localStorage.removeItem("tts_user");sessionStorage.removeItem("tts_token");sessionStorage.removeItem("tts_user");
+    setToken("");setUser(null);setSection("Overview");
+    if(window.matchMedia("(max-width: 760px)").matches){openAuth();setAuthMessage("You have signed out.");}
+    else setNotice("You have signed out.");
+  }
   async function post(path:string,body:object,success:string){
     if(!API){setNotice("Backend URL is not configured for this deployment.");return false;}
     try{const r=await fetch(`${API}/api/${path}`,{method:"POST",headers,body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.detail||"Request failed");setNotice(success);await loadAll(token);return true}catch(e:any){setNotice(e.message);return false}
@@ -452,7 +473,7 @@ export default function Home() {
     {label:"Footwork",value:performance.skill_ratings.footwork}
   ]:[];
   return (
-    <main className="app-shell player-theme">
+    <main className={`app-shell ${admin||(authOpen&&authRole==="admin")?"admin-theme":"player-theme"}`}>
     <aside className="sidebar">
       <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div></div>
       <div className="side-label">WORKSPACE</div>
@@ -469,13 +490,13 @@ export default function Home() {
           <select className="outline-btn" aria-label="Regional date and number format" value={locale} onChange={e=>setLocale(e.target.value)}>
             {REGIONAL_FORMATS.map(option=><option value={option.value} key={option.value}>{option.label}</option>)}
           </select>
-          {user?<><div className="user-pill"><div className="avatar">{user.full_name[0]?.toUpperCase()}</div><div><b>{user.full_name}</b><small>{user.role==="admin"?"Administrator":"Player"}</small></div></div><button className="outline-btn" onClick={logout}>Sign out</button></>:<><button className="outline-btn" onClick={()=>{setAuthMode("login");setAuthOpen(true)}}>Log in</button><button className="primary-btn" onClick={()=>{setAuthRole("player");setAuthMode("register");setAuthOpen(true)}}>Join station</button></>}
+          {user?<><div className="user-pill"><div className="avatar">{user.full_name[0]?.toUpperCase()}</div><div><b>{user.full_name}</b><small>{user.role==="admin"?"Administrator":"Player"}</small></div></div><button className="outline-btn" onClick={logout}>Sign out</button></>:<><button className="outline-btn" onClick={()=>openAuth()}>Log in</button><button className="primary-btn" onClick={()=>openAuth("register")}>Join station</button></>}
         </div>
       </header>
       {notice&&<div className="notice" onClick={()=>setNotice("")}>{notice}<button>×</button></div>}
       {apiError&&<div className="notice" role="alert"><span>{apiError}</span><button onClick={()=>loadAll(token)}>Retry</button></div>}
       {section==="Overview"&&<div className="content">
-        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Every player has<br/><em>a place to rise.</em></h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>{setAuthRole("player");setAuthMode("register");setAuthOpen(true)}}>Create player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Explore tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
+        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Every player has<br/><em>a place to rise.</em></h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>openAuth("register")}>Create player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Explore tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
         <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon="♟"/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon="🏆"/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon="▦"/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon="◎"/></div>
         <div className="live-strip" onClick={()=>setSection("Live Arena")} role="button" tabIndex={0}><span className="live-pulse"></span><b>LIVE TOURNAMENT ARENA</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} match(es) currently live` : "No live matches at the moment"}</span><strong>Open arena ↗</strong></div>
         <div className="section-heading"><div><span className="kicker">AT A GLANCE</span><h2>What's happening</h2></div><button className="text-btn" onClick={()=>setSection("Calendar")}>View calendar →</button></div>
@@ -520,7 +541,7 @@ export default function Home() {
               <div className="tournament-actions">
                 {isRegistrationOpen(t)&&user?.role==="player"&&
                   <button className={t.is_registered?"outline-btn":"primary-btn"} disabled={fixtureBusy===t.id} onClick={()=>void changeTournamentRegistration(t)}>{fixtureBusy===t.id?"Saving…":t.is_registered?"Withdraw registration":"Register for tournament"}</button>}
-                {isRegistrationOpen(t)&&!user&&<button className="primary-btn" onClick={()=>{setAuthRole("player");setAuthMode("login");setAuthOpen(true)}}>Sign in to register</button>}
+                {isRegistrationOpen(t)&&!user&&<button className="primary-btn" onClick={()=>openAuth()}>Sign in to register</button>}
                 {isRegistrationOpen(t)&&admin&&<span className="tag green">Open for player registration</span>}
                 {user?.role==="player"&&t.is_registered&&t.fixtures_generated&&<span className="tag green">Registered · fixtures locked</span>}
                 {user?.role==="player"&&t.is_registered&&!isRegistrationOpen(t)&&!t.fixtures_generated&&<span className="tag green">Registered · registration closed</span>}
@@ -726,16 +747,47 @@ export default function Home() {
       </section>}
       <footer className="footer"><span>© {new Intl.NumberFormat(locale,{useGrouping:false}).format(new Date().getFullYear())} Table Tennis Station</span><div><a href="/terms">Terms & Conditions</a><a href="/privacy">Privacy Policy</a>{API&&<a href={`${API}/docs`} target="_blank" rel="noreferrer">API docs ↗</a>}</div></footer>
     </section>
-    {authOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}><div className="auth-modal"><button className="close" onClick={()=>setAuthOpen(false)}>×</button><div className="modal-brand"><Image src="/logo.webp" alt="Station logo" width={60} height={60}/><span>TABLE TENNIS STATION</span></div><span className="kicker">{authMode==="register"?"BECOME PART OF THE COMMUNITY":"WELCOME BACK"}</span><h2>{authMode==="register"?"Create player account":"Sign in to your station"}</h2><p className="muted">Choose the correct sign-in area. Administrator accounts are created privately by the system owner.</p>
-      <div className="auth-role-switch"><button type="button" className={authRole==="player"?"selected":""} onClick={()=>{setAuthRole("player");setAuthMode("login")}}>Player Login</button><button type="button" className={authRole==="admin"?"selected":""} onClick={()=>{setAuthRole("admin");setAuthMode("login")}}>Admin Login</button></div>
-      <form onSubmit={submitAuth} className="auth-form">{authMode==="register"&&<><Field label="Full name"><input required minLength={2} value={name} onChange={e=>setName(e.target.value)}/></Field>
-      <Field label="Phone number"><input value={profile.phone} onChange={e=>setProfile({...profile,phone:e.target.value})}/></Field>
-      <Field label="Date of birth"><input type="date" value={profile.date_of_birth} onChange={e=>setProfile({...profile,date_of_birth:e.target.value})}/></Field>
-      <Field label="Gender"><select value={profile.gender} onChange={e=>setProfile({...profile,gender:e.target.value})}><option value="">Prefer not to say</option><option>Male</option><option>Female</option><option>Other</option></select></Field>
-      <Field label="Playing hand"><select value={profile.playing_hand} onChange={e=>setProfile({...profile,playing_hand:e.target.value})}><option value="">Select</option><option>Right</option><option>Left</option></select></Field>
-      <Field label="Player category"><select value={profile.category} onChange={e=>setProfile({...profile,category:e.target.value})}><option>Open</option><option>Junior</option><option>Senior</option><option>Veteran</option></select></Field>
-      <Field label="Club"><input value={profile.club} onChange={e=>setProfile({...profile,club:e.target.value})}/></Field>
-      <Field label="District"><input value={profile.district} onChange={e=>setProfile({...profile,district:e.target.value})}/></Field></>}<Field label="Email"><input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></Field><Field label={authMode==="register"?"Password (at least 12 characters)":"Password"}><input required type="password" minLength={authMode==="register"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)}/></Field>{authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms & Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}<button className="pink-btn full" disabled={authMode==="register"&&!terms}>{authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button></form><div className="switch-auth">{authRole==="admin"?"Need player access?":"New player?"} <button onClick={()=>{setAuthRole("player");setAuthMode(authMode==="register"?"login":"register")}}>{authMode==="register"?"Sign in":"Create an account"}</button></div><p className="tiny-note">Administrator accounts are provisioned by the system owner. Public registration always creates a player account.</p></div></div>}
+    {authOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}>
+      <div className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+        <button className="close" type="button" aria-label="Close sign in" onClick={()=>setAuthOpen(false)}>×</button>
+        <div className="modal-brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={60} height={60}/><span>TABLE TENNIS STATION</span></div>
+        <span className="kicker">{authMode==="register"?"PLAYER REGISTRATION":authRole==="admin"?"ADMINISTRATOR ACCESS":"WELCOME BACK"}</span>
+        <h2 id="auth-title">{authMode==="register"?"Create your player account":authRole==="admin"?"Administrator login":"Player login"}</h2>
+        <p className="muted">{authRole==="admin"?"Admin access is limited to accounts provisioned by the station owner.":"Sign in to your player account or create one below."}</p>
+        <div className="auth-role-switch" aria-label="Choose account type">
+          <button type="button" className={authRole==="player"?"selected":""} aria-pressed={authRole==="player"} onClick={()=>selectAuthRole("player")}>Player</button>
+          <button type="button" className={authRole==="admin"?"selected":""} aria-pressed={authRole==="admin"} onClick={()=>selectAuthRole("admin")}>Admin</button>
+        </div>
+        <form onSubmit={submitAuth} className="auth-form">
+          {authMessage&&<p className="auth-message" role="alert">{authMessage}</p>}
+          {authMode==="register"&&<>
+            <Field label="Full name"><input required minLength={2} autoComplete="name" placeholder="Full name" value={name} onChange={e=>setName(e.target.value)}/></Field>
+            <Field label="Phone number"><input type="tel" autoComplete="tel" placeholder="Phone number" value={profile.phone} onChange={e=>setProfile({...profile,phone:e.target.value})}/></Field>
+            <Field label="Date of birth"><input type="date" value={profile.date_of_birth} onChange={e=>setProfile({...profile,date_of_birth:e.target.value})}/></Field>
+            <Field label="Gender"><select value={profile.gender} onChange={e=>setProfile({...profile,gender:e.target.value})}><option value="">Prefer not to say</option><option>Male</option><option>Female</option><option>Other</option></select></Field>
+            <Field label="Playing hand"><select value={profile.playing_hand} onChange={e=>setProfile({...profile,playing_hand:e.target.value})}><option value="">Select playing hand</option><option>Right</option><option>Left</option></select></Field>
+            <Field label="Player category"><select value={profile.category} onChange={e=>setProfile({...profile,category:e.target.value})}><option>Open</option><option>Junior</option><option>Senior</option><option>Veteran</option></select></Field>
+            <Field label="Club"><input placeholder="Club (optional)" value={profile.club} onChange={e=>setProfile({...profile,club:e.target.value})}/></Field>
+            <Field label="District"><input placeholder="District (optional)" value={profile.district} onChange={e=>setProfile({...profile,district:e.target.value})}/></Field>
+          </>}
+          <Field label="Email"><input required type="email" autoComplete="email" placeholder="Email" value={email} onChange={e=>setEmail(e.target.value)}/></Field>
+          <Field label={authMode==="register"?"Password (at least 12 characters)":"Password"}>
+            <div className="password-field">
+              <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
+              <button className="toggle-password" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}><span aria-hidden="true">{showPassword?"◉":"◎"}</span></button>
+            </div>
+          </Field>
+          {authMode==="login"&&<div className="auth-login-options">
+            <label className="remember-me"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/><span>Stay signed in</span></label>
+            <button type="button" className="forgot-password" onClick={()=>setAuthMessage("Password recovery is not available in-app yet. Please contact the station administrator.")}>Forgot password?</button>
+          </div>}
+          {authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms & Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}
+          <button className="pink-btn full" disabled={authMode==="register"&&!terms}>{authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button>
+        </form>
+        {authRole==="player"&&<div className="switch-auth"><span>{authMode==="register"?"Already have an account?":"Don't have an account?"}</span><button type="button" onClick={togglePlayerAuthMode}>{authMode==="register"?"Sign in":"Sign up"}</button></div>}
+        <p className="tiny-note">Player registration never grants administrator access. Admin accounts are provisioned by the system owner.</p>
+      </div>
+    </div>}
     </main>
   );
 }
