@@ -1,0 +1,231 @@
+:root {
+  scroll-behavior: smooth;
+}
+
+@keyframes station-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes station-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes station-orbit {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes station-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 #f28bb150;
+  }
+  50% {
+    box-shadow: 0 0 0 9px #f28bb100;
+  }
+}
+
+.app-shell {
+  animation: station-enter 500ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.content > * {
+  animation: station-enter 550ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.content > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.content > :nth-child(3) {
+  animation-delay: 110ms;
+}
+
+.content > :nth-child(4) {
+  animation-delay: 160ms;
+}
+
+.cards-grid > *,
+.stats-grid > *,
+.two-grid > *,
+.insight-grid > *,
+.live-grid > *,
+.sponsor-grid > * {
+  animation: station-enter 520ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.cards-grid > :nth-child(2),
+.stats-grid > :nth-child(2),
+.two-grid > :nth-child(2),
+.insight-grid > :nth-child(2),
+.sponsor-grid > :nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.cards-grid > :nth-child(3),
+.stats-grid > :nth-child(3),
+.sponsor-grid > :nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.cards-grid > :nth-child(4),
+.stats-grid > :nth-child(4) {
+  animation-delay: 210ms;
+}
+
+.stat-card,
+.panel,
+.player-card,
+.tournament-card,
+.list-row,
+.match-row,
+.sponsor-card {
+  transition: transform 240ms ease, border-color 240ms ease, box-shadow 240ms ease, background-color 240ms ease;
+}
+
+.stat-card:hover,
+.player-card:hover,
+.tournament-card:hover,
+.sponsor-card:hover {
+  transform: translateY(-5px);
+  border-color: #f28bb180;
+  box-shadow: 0 16px 38px #0005, 0 0 24px #f28bb114;
+}
+
+.list-row:hover,
+.match-row:hover {
+  transform: translateX(4px);
+}
+
+.hero-mark img {
+  animation: station-float 5s ease-in-out infinite;
+}
+
+.orbit {
+  animation: station-orbit 22s linear infinite;
+}
+
+.orbit-two {
+  animation-direction: reverse;
+  animation-duration: 30s;
+}
+
+.live-pulse {
+  animation: station-pulse 2s ease-out infinite;
+}
+
+button:active {
+  transform: translateY(0) scale(.98);
+}
+
+.sponsor-section {
+  padding-top: 20px;
+}
+
+.sponsor-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.sponsor-heading h2 {
+  margin: 6px 0;
+}
+
+.sponsor-heading p {
+  max-width: 600px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.sponsor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sponsor-card {
+  position: relative;
+  overflow: hidden;
+  min-height: 170px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #191b27, #101119);
+}
+
+.sponsor-card::after {
+  position: absolute;
+  right: -24px;
+  bottom: -50px;
+  width: 130px;
+  height: 130px;
+  border: 1px solid #f28bb12b;
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.sponsor-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.sponsor-card h3 {
+  margin: 16px 0 7px;
+  font-family: Manrope, sans-serif;
+}
+
+.sponsor-card p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+@media (max-width: 760px) {
+  .sponsor-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sponsor-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

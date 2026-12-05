@@ -1,0 +1,744 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+
+const API = (process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV==="development"?"http://127.0.0.1:8000":"")).replace(/\/+$/,"");
+const REGIONAL_FORMATS=[
+  {value:"en-US",label:"English · US"},
+  {value:"en-GB",label:"English · UK"},
+  {value:"bn-BD",label:"বাংলা · বাংলাদেশ"},
+  {value:"es-ES",label:"Español · España"},
+  {value:"fr-FR",label:"Français · France"},
+  {value:"ja-JP",label:"日本語 · 日本"}
+];
+type User = { id:number; full_name:string; email:string; role:string };
+type Row = Record<string, any>;
+type BackendHealth = {status:string;app:string;database:string;version:string};
+type SkillRatings = { id:number; player_id:number; serve:number; forehand:number; backhand:number; footwork:number; updated_at:string };
+type PlayerSelfAssessment = { id:number; player_id:number; strengths:string; improvements:string; updated_at:string };
+type PlayerPerformance = {
+  player:{id:number;full_name:string;category:string};
+  match_results:{
+    matches_played:number;
+    wins:number;
+    losses:number;
+    win_rate:number;
+    points_scored:number;
+    points_conceded:number;
+    average_points_scored:number;
+    average_points_conceded:number;
+  };
+  skill_ratings:SkillRatings|null;
+  self_assessment:PlayerSelfAssessment|null;
+};
+type SkillRatingDraft = {serve:string;forehand:string;backhand:string;footwork:string};
+type FixtureRow = {id:number;round_number:number;match_number:number;player_a:string;player_b:string;status:string;score_a:number|null;score_b:number|null;winner:string};
+type TournamentFixtures = {tournament_id:number;fixture_format:string;seed_order:{seed:number;player_id:number;player_name:string}[];fixtures:FixtureRow[];can_regenerate:boolean;seeding_engine:string};
+
+export default function Home() {
+  const [section,setSection] = useState("Overview");
+  const [user,setUser] = useState<User|null>(null);
+  const [token,setToken] = useState("");
+  const [authMode,setAuthMode] = useState<"login"|"register">("login");
+  const [authRole,setAuthRole] = useState<"player"|"admin">("player");
+  const [authOpen,setAuthOpen] = useState(false);
+  const [notice,setNotice] = useState("");
+  const [email,setEmail] = useState("");
+  const [password,setPassword] = useState("");
+  const [name,setName] = useState("");
+  const [terms,setTerms] = useState(false);
+  const [profile,setProfile] = useState({phone:"",date_of_birth:"",gender:"",playing_hand:"",category:"Open",club:"",district:""});
+  const [players,setPlayers] = useState<Row[]>([]);
+  const [tournaments,setTournaments] = useState<Row[]>([]);
+  const [events,setEvents] = useState<Row[]>([]);
+  const [rankings,setRankings] = useState<Row[]>([]);
+  const [matches,setMatches] = useState<Row[]>([]);
+  const [search,setSearch] = useState("");
+  const [form,setForm] = useState({name:"",category:"Singles",fixture_format:"single_elimination",age_group:"Open",venue:"",start_date:"",end_date:"",status:"Upcoming",description:""});
+  const [eventForm,setEventForm] = useState({title:"",event_type:"Tournament",event_date:"",venue:"",description:""});
+  const [playerForm,setPlayerForm] = useState({full_name:"",email:"",phone:"",gender:"",playing_hand:"",category:"Open",club:"",district:"",achievements:""});
+  const [matchForm,setMatchForm] = useState({tournament_id:"",category:"Singles",player_a:"",player_b:"",score_a:"0",score_b:"0",match_date:"",status:"Scheduled"});
+  const [points,setPoints] = useState("10");
+  const [month,setMonth] = useState(new Date());
+  const [liveUpdatedAt,setLiveUpdatedAt] = useState<number|null>(null);
+  const [liveError,setLiveError] = useState("");
+  const [liveRefreshRequest,setLiveRefreshRequest] = useState(0);
+  const [performance,setPerformance] = useState<PlayerPerformance|null>(null);
+  const [performanceError,setPerformanceError] = useState("");
+  const [selectedPerformancePlayer,setSelectedPerformancePlayer] = useState("");
+  const [skillDraft,setSkillDraft] = useState<SkillRatingDraft>({serve:"",forehand:"",backhand:"",footwork:""});
+  const [selfAssessmentDraft,setSelfAssessmentDraft] = useState({strengths:"",improvements:""});
+  const [tournamentFixtures,setTournamentFixtures] = useState<Record<number,TournamentFixtures>>({});
+  const [openedFixtureTournament,setOpenedFixtureTournament] = useState<number|null>(null);
+  const [fixtureBusy,setFixtureBusy] = useState<number|null>(null);
+  const [profilePhotoUrl,setProfilePhotoUrl] = useState("");
+  const [profilePhotoError,setProfilePhotoError] = useState("");
+  const [photoReload,setPhotoReload] = useState(0);
+  const profilePhotoInput = useRef<HTMLInputElement>(null);
+  const [apiError,setApiError] = useState("");
+  const [backendHealth,setBackendHealth] = useState<BackendHealth|null>(null);
+  const [authReady,setAuthReady] = useState(false);
+  const [locale,setLocale] = useState("en-US");
+  const [localeReady,setLocaleReady] = useState(false);
+
+  const headers = useMemo<Record<string,string>>(
+    ()=>{
+      const result:Record<string,string>={"Content-Type":"application/json"};
+      if(token) result.Authorization=`Bearer ${token}`;
+      return result;
+    },
+    [token]
+  );
+
+  async function loadAll(t=token) {
+    if(!API){
+      setBackendHealth(null);
+      setApiError("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");
+      return;
+    }
+    const h:Record<string,string> = t ? {Authorization:`Bearer ${t}`} : {};
+    const paths=["players","tournaments","events","rankings","matches","ranking-rule","health"];
+    try{
+      const results=await Promise.all(paths.map(async path=>{
+        const response=await fetch(`${API}/api/${path}`,{headers:h,cache:"no-store"});
+        if(!response.ok) throw new Error(`${path} request failed (HTTP ${response.status}).`);
+        return response.json();
+      }));
+      setPlayers(results[0]);setTournaments(results[1]);setEvents(results[2]);setRankings(results[3]);setMatches(results[4]);
+      if(results[5]?.points_per_win!==undefined)setPoints(String(results[5].points_per_win));
+      setBackendHealth(results[6]);
+      setApiError("");
+    }catch(error){
+      setBackendHealth(null);
+      setApiError(error instanceof Error?`Station data could not be refreshed: ${error.message}`:"Station data could not be refreshed.");
+    }
+  }
+  useEffect(()=>{
+    const t=localStorage.getItem("tts_token");
+    const u=localStorage.getItem("tts_user");
+    if(t&&u){setToken(t);setUser(JSON.parse(u));}
+    setAuthReady(true);
+  },[]);
+  useEffect(()=>{if(authReady)void loadAll(token)},[authReady,token]);
+  useEffect(()=>{
+    const saved=localStorage.getItem("tts_locale");
+    const browserLanguage=navigator.language.split("-")[0].toLowerCase();
+    const selection=REGIONAL_FORMATS.find(option=>option.value===saved)
+      || REGIONAL_FORMATS.find(option=>option.value.toLowerCase().startsWith(`${browserLanguage}-`))
+      || REGIONAL_FORMATS[0];
+    setLocale(selection.value);
+    setLocaleReady(true);
+  },[]);
+  useEffect(()=>{
+    if(localeReady)localStorage.setItem("tts_locale",locale);
+  },[locale,localeReady]);
+  useEffect(()=>{
+    if(section!=="Live Arena") return;
+    let stopped=false;
+    let timer:number|undefined;
+    let controller:AbortController|undefined;
+
+    const refresh=async()=>{
+      if(stopped||document.hidden) return;
+      const request=new AbortController();
+      controller=request;
+      try{
+        if(!API) throw new Error("Backend URL is not configured for this deployment.");
+        const response=await fetch(`${API}/api/matches`,{cache:"no-store",signal:request.signal});
+        if(!response.ok) throw new Error(`Live scores could not be loaded (HTTP ${response.status}).`);
+        const data=await response.json();
+        if(!Array.isArray(data)) throw new Error("The live match feed returned an unexpected response.");
+        if(!stopped){
+          setMatches(data);
+          setLiveUpdatedAt(Date.now());
+          setLiveError("");
+        }
+      }catch(error){
+        if(!stopped&&!request.signal.aborted){
+          setLiveError(error instanceof Error?error.message:"Live scores could not be loaded.");
+        }
+      }finally{
+        if(!stopped&&!document.hidden){
+          timer=window.setTimeout(refresh,3000);
+        }
+      }
+    };
+
+    const handleVisibilityChange=()=>{
+      if(document.hidden){
+        window.clearTimeout(timer);
+        controller?.abort();
+      }else{
+        window.clearTimeout(timer);
+        void refresh();
+      }
+    };
+
+    document.addEventListener("visibilitychange",handleVisibilityChange);
+    void refresh();
+    return ()=>{
+      stopped=true;
+      window.clearTimeout(timer);
+      controller?.abort();
+      document.removeEventListener("visibilitychange",handleVisibilityChange);
+    };
+  },[section,liveRefreshRequest]);
+  useEffect(()=>{
+    if(section!=="Performance") return;
+    let active=true;
+    setPerformance(null);
+    setPerformanceError("");
+    if(!token){
+      setPerformanceError("Sign in to view your player performance.");
+      return ()=>{active=false};
+    }
+    if(!API){
+      setPerformanceError("Backend URL is not configured for this deployment.");
+      return ()=>{active=false};
+    }
+    if(user?.role==="admin"&&!selectedPerformancePlayer){
+      setPerformanceError("Select a player to view their performance.");
+      return ()=>{active=false};
+    }
+    const query=user?.role==="admin"?`?player_id=${encodeURIComponent(selectedPerformancePlayer)}`:"";
+    void (async()=>{
+      try{
+        const response=await fetch(`${API}/api/performance${query}`,{headers:{Authorization:`Bearer ${token}`},cache:"no-store"});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.detail||"Could not load player performance.");
+        if(!active) return;
+        const result=data as PlayerPerformance;
+        setPerformance(result);
+        setSkillDraft(result.skill_ratings?{
+          serve:String(result.skill_ratings.serve),
+          forehand:String(result.skill_ratings.forehand),
+          backhand:String(result.skill_ratings.backhand),
+          footwork:String(result.skill_ratings.footwork)
+        }:{serve:"",forehand:"",backhand:"",footwork:""});
+        setSelfAssessmentDraft(result.self_assessment?{
+          strengths:result.self_assessment.strengths,
+          improvements:result.self_assessment.improvements
+        }:{strengths:"",improvements:""});
+      }catch(error){
+        if(active) setPerformanceError(error instanceof Error?error.message:"Could not load player performance.");
+      }
+    })();
+    return ()=>{active=false};
+  },[section,token,user?.role,selectedPerformancePlayer]);
+  useEffect(()=>{
+    let active=true;
+    let objectUrl="";
+    setProfilePhotoUrl("");
+    setProfilePhotoError("");
+    if(!token||user?.role!=="player") return ()=>{active=false};
+    if(!API){
+      setProfilePhotoError("Backend URL is not configured for this deployment.");
+      return ()=>{active=false};
+    }
+    void (async()=>{
+      try{
+        const response=await fetch(`${API}/api/player/profile/photo`,{
+          headers:{Authorization:`Bearer ${token}`},
+          cache:"no-store"
+        });
+        if(response.status===404) return;
+        if(!response.ok) throw new Error(`Profile photo could not be loaded (HTTP ${response.status}).`);
+        const blob=await response.blob();
+        if(active){
+          objectUrl=URL.createObjectURL(blob);
+          setProfilePhotoUrl(objectUrl);
+        }
+      }catch(error){
+        if(active) setProfilePhotoError(error instanceof Error?error.message:"Profile photo could not be loaded.");
+      }
+    })();
+    return ()=>{
+      active=false;
+      if(objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  },[token,user?.role,photoReload]);
+
+  async function submitAuth(e:React.FormEvent) {
+    e.preventDefault();setNotice("");
+    if(!API){setNotice("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
+    try{
+      const path=authMode==="register"?"register":"login";
+      const payload=authMode==="register"?{full_name:name,email,password,accept_terms:terms,...profile,date_of_birth:profile.date_of_birth||null}:{email,password};
+      const r=await fetch(`${API}/api/auth/${path}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const data=await r.json();
+      if(!r.ok)throw new Error(data.detail||"Unable to continue.");
+      if(authMode==="register"){setNotice("Registration complete. Please sign in with Player Login.");setAuthMode("login");setAuthRole("player");return;}
+      if(data.user.role!==authRole) throw new Error(authRole==="admin"?"This account is not an administrator account.":"This is an administrator account. Choose Admin Login.");
+      localStorage.setItem("tts_token",data.access_token);localStorage.setItem("tts_user",JSON.stringify(data.user));
+      setToken(data.access_token);setUser(data.user);setAuthOpen(false);setNotice(`Welcome, ${data.user.full_name}.`);
+    }catch(err:any){setNotice(err.message)}
+  }
+  function logout(){localStorage.removeItem("tts_token");localStorage.removeItem("tts_user");setToken("");setUser(null);setSection("Overview");setNotice("You have signed out.");}
+  async function post(path:string,body:object,success:string){
+    if(!API){setNotice("Backend URL is not configured for this deployment.");return false;}
+    try{const r=await fetch(`${API}/api/${path}`,{method:"POST",headers,body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.detail||"Request failed");setNotice(success);await loadAll(token);return true}catch(e:any){setNotice(e.message);return false}
+  }
+  async function saveRule(){if(!API){setNotice("Backend URL is not configured for this deployment.");return;}try{const r=await fetch(`${API}/api/ranking-rule`,{method:"PUT",headers,body:JSON.stringify({rule_name:"Configured demo win points",points_per_win:Number(points)})});const d=await r.json();if(!r.ok)throw new Error(d.detail);setNotice("Ranking rule saved.");loadAll(token)}catch(e:any){setNotice(e.message)}}
+  async function saveSkillRatings(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(user?.role!=="admin"||!performance) return;
+    if(!API){setNotice("Backend URL is not configured for this deployment.");return;}
+    const ratings={
+      serve:Number(skillDraft.serve),
+      forehand:Number(skillDraft.forehand),
+      backhand:Number(skillDraft.backhand),
+      footwork:Number(skillDraft.footwork)
+    };
+    if(Object.values(ratings).some(value=>!Number.isInteger(value)||value<1||value>10)){
+      setNotice("Enter a whole-number skill rating from 1 to 10 for each skill.");
+      return;
+    }
+    try{
+      const response=await fetch(`${API}/api/players/${performance.player.id}/skill-ratings`,{
+        method:"PUT",
+        headers,
+        body:JSON.stringify(ratings)
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"Could not save player skill ratings.");
+      setPerformance(current=>current?{...current,skill_ratings:data as SkillRatings}:current);
+      setNotice(`Skill ratings saved for ${performance.player.full_name}.`);
+    }catch(error){
+      setNotice(error instanceof Error?error.message:"Could not save player skill ratings.");
+    }
+  }
+  async function saveSelfAssessment(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(user?.role!=="player"||!API) return;
+    try{
+      const response=await fetch(`${API}/api/performance/self`,{
+        method:"PUT",
+        headers,
+        body:JSON.stringify(selfAssessmentDraft)
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"Could not save your performance notes.");
+      const assessment=typeof data.updated_at==="string"?data as PlayerSelfAssessment:null;
+      setPerformance(current=>current?{...current,self_assessment:assessment}:current);
+      setSelfAssessmentDraft(assessment?{
+        strengths:assessment.strengths,
+        improvements:assessment.improvements
+      }:{strengths:"",improvements:""});
+      setNotice("Your performance strengths and improvement notes were saved.");
+    }catch(error){
+      setNotice(error instanceof Error?error.message:"Could not save your performance notes.");
+    }
+  }
+  async function uploadProfilePhoto(event:React.ChangeEvent<HTMLInputElement>){
+    const file=event.target.files?.[0];
+    event.target.value="";
+    if(!file) return;
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){
+      setNotice("Choose a JPEG, PNG, or WebP photo.");
+      return;
+    }
+    if(file.size>5*1024*1024){
+      setNotice("Profile photos must be 5 MB or smaller.");
+      return;
+    }
+    if(!API||!token){setNotice("Sign in to update your profile photo.");return;}
+    const formData=new FormData();
+    formData.append("file",file);
+    try{
+      const response=await fetch(`${API}/api/player/profile/photo`,{
+        method:"PUT",
+        headers:{Authorization:`Bearer ${token}`},
+        body:formData
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"Could not upload your profile photo.");
+      setPhotoReload(value=>value+1);
+      setNotice("Profile photo updated.");
+    }catch(error){
+      setNotice(error instanceof Error?error.message:"Could not upload your profile photo.");
+    }
+  }
+  async function removeProfilePhoto(){
+    if(!API||!token){setNotice("Sign in to update your profile photo.");return;}
+    try{
+      const response=await fetch(`${API}/api/player/profile/photo`,{
+        method:"DELETE",
+        headers:{Authorization:`Bearer ${token}`}
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"Could not remove your profile photo.");
+      setPhotoReload(value=>value+1);
+      setNotice("Profile photo removed.");
+    }catch(error){
+      setNotice(error instanceof Error?error.message:"Could not remove your profile photo.");
+    }
+  }
+  async function loadTournamentFixtures(tournamentId:number){
+    if(!API) return;
+    try{
+      const response=await fetch(`${API}/api/tournaments/${tournamentId}/fixtures`,{cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"Could not load tournament fixtures.");
+      setTournamentFixtures(current=>({...current,[tournamentId]:data as TournamentFixtures}));
+      setOpenedFixtureTournament(tournamentId);
+    }catch(error){
+      setNotice(error instanceof Error?error.message:"Could not load tournament fixtures.");
+    }
+  }
+  async function generateTournamentFixtures(tournamentId:number){
+    if(!API||!token){setNotice("Sign in as an administrator to generate fixtures.");return;}
+    setFixtureBusy(tournamentId);
+    try{
+      const response=await fetch(`${API}/api/tournaments/${tournamentId}/fixtures/generate`,{
+        method:"POST",
+        headers:{Authorization:`Bearer ${token}`}
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"AI fixture generation failed.");
+      setTournamentFixtures(current=>({...current,[tournamentId]:data as TournamentFixtures}));
+      setOpenedFixtureTournament(tournamentId);
+      setNotice("AI seeding and tournament fixtures generated.");
+      await loadAll(token);
+    }catch(error){
+      setNotice(error instanceof Error?error.message:"AI fixture generation failed.");
+    }finally{
+      setFixtureBusy(null);
+    }
+  }
+  async function changeTournamentRegistration(tournament:Row){
+    if(!API||!token){setNotice("Sign in as a player to register for tournaments.");return;}
+    setFixtureBusy(tournament.id);
+    try{
+      const response=await fetch(`${API}/api/tournaments/${tournament.id}/register`,{
+        method:tournament.is_registered?"DELETE":"POST",
+        headers:{Authorization:`Bearer ${token}`}
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.detail||"Could not update your tournament registration.");
+      setNotice(data.message||"Tournament registration updated.");
+      await loadAll(token);
+    }catch(error){
+      setNotice(error instanceof Error?error.message:"Could not update your tournament registration.");
+    }finally{
+      setFixtureBusy(null);
+    }
+  }
+  const admin=user?.role==="admin";
+  const filteredPlayers=players.filter(p=>p.full_name?.toLowerCase().includes(search.toLowerCase()));
+  const startMonth=new Date(month.getFullYear(),month.getMonth(),1);
+  const monthEvents=events.filter(e=>{const d=new Date(e.event_date+"T00:00:00");return d.getFullYear()===month.getFullYear()&&d.getMonth()===month.getMonth()});
+  const formatDate=(value:string|Date,options:Intl.DateTimeFormatOptions={year:"numeric",month:"short",day:"numeric"})=>{
+    const date=value instanceof Date?value:new Date(`${value}T00:00:00`);
+    return new Intl.DateTimeFormat(locale,options).format(date);
+  };
+  const formatNumber=(value:number)=>new Intl.NumberFormat(locale).format(value);
+  const monthTitle=new Intl.DateTimeFormat(locale,{month:"long",year:"numeric"}).format(month);
+  const isRegistrationOpen=(t:Row)=>t.registration_open===true;
+  const nav=["Overview","Players","Tournaments","Live Arena","Calendar","Rankings","Matches","Performance","Insights",...(user?.role==="player"?["Player Settings"]:[])];
+
+  const liveMatches = matches.filter(m=>m.status==="Live");
+  const completedMatches = matches.filter(m=>m.status==="Completed");
+  const comparisonRows = rankings.slice(0,6);
+  const performanceMetrics=performance?[
+    {label:"Win rate",value:performance.match_results.win_rate,max:100,display:`${formatNumber(performance.match_results.win_rate)}%`},
+    {label:"Average points scored",value:performance.match_results.average_points_scored,max:99,display:formatNumber(performance.match_results.average_points_scored)},
+    {label:"Average points conceded",value:performance.match_results.average_points_conceded,max:99,display:formatNumber(performance.match_results.average_points_conceded)}
+  ]:[];
+  const skillMetrics=performance?.skill_ratings?[
+    {label:"Serve",value:performance.skill_ratings.serve},
+    {label:"Forehand",value:performance.skill_ratings.forehand},
+    {label:"Backhand",value:performance.skill_ratings.backhand},
+    {label:"Footwork",value:performance.skill_ratings.footwork}
+  ]:[];
+  return (
+    <main className="app-shell player-theme">
+    <aside className="sidebar">
+      <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div></div>
+      <div className="side-label">WORKSPACE</div>
+      {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>setSection(n)}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
+      {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span>⚙</span>Manage Station</button></>}
+      <div className="sidebar-bottom">{backendHealth?.status==="ok"&&<div className="status-dot"/>}{backendHealth?.status==="ok"?"Station API connected":apiError?"Station API unavailable":"Checking station API"}<small>{backendHealth?`${backendHealth.database.toUpperCase()} · API v${backendHealth.version}`:"Service status"}</small></div>
+    </aside>
+    <section className="main-area">
+      <header className="topbar">
+        <div><div className="eyebrow">ONE TABLE. ONE COMMUNITY.</div><h1>{section}</h1></div>
+        <div className="top-actions">
+          <select className="outline-btn" aria-label="Regional date and number format" value={locale} onChange={e=>setLocale(e.target.value)}>
+            {REGIONAL_FORMATS.map(option=><option value={option.value} key={option.value}>{option.label}</option>)}
+          </select>
+          {user?<><div className="user-pill"><div className="avatar">{user.full_name[0]?.toUpperCase()}</div><div><b>{user.full_name}</b><small>{user.role==="admin"?"Administrator":"Player"}</small></div></div><button className="outline-btn" onClick={logout}>Sign out</button></>:<><button className="outline-btn" onClick={()=>{setAuthMode("login");setAuthOpen(true)}}>Log in</button><button className="primary-btn" onClick={()=>{setAuthRole("player");setAuthMode("register");setAuthOpen(true)}}>Join station</button></>}
+        </div>
+      </header>
+      {notice&&<div className="notice" onClick={()=>setNotice("")}>{notice}<button>×</button></div>}
+      {apiError&&<div className="notice" role="alert"><span>{apiError}</span><button onClick={()=>loadAll(token)}>Retry</button></div>}
+      {section==="Overview"&&<div className="content">
+        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Every player has<br/><em>a place to rise.</em></h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>{setAuthRole("player");setAuthMode("register");setAuthOpen(true)}}>Create player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Explore tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
+        <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon="♟"/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon="🏆"/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon="▦"/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon="◎"/></div>
+        <div className="live-strip" onClick={()=>setSection("Live Arena")} role="button" tabIndex={0}><span className="live-pulse"></span><b>LIVE TOURNAMENT ARENA</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} match(es) currently live` : "No live matches at the moment"}</span><strong>Open arena ↗</strong></div>
+        <div className="section-heading"><div><span className="kicker">AT A GLANCE</span><h2>What's happening</h2></div><button className="text-btn" onClick={()=>setSection("Calendar")}>View calendar →</button></div>
+        <div className="two-grid">
+          <div className="panel">
+            <PanelTitle title="Upcoming tournaments" subtitle="The next competitions on the calendar"/>
+            {tournaments.slice(0,4).map(t=><div className="list-row" key={t.id}><div className="date-chip">{formatDate(t.start_date,{day:"2-digit",month:"short"})}</div><div className="grow"><b>{t.name}</b><small>{t.category} · {t.venue||"Venue to be announced"}</small></div><span className="tag">{t.status}</span></div>)}
+            {!tournaments.length&&<Empty text="No tournaments have been added yet."/>}
+          </div>
+          <div className="panel">
+            <PanelTitle title="Top ranked players" subtitle="Based on the configured demo points rule"/>
+            {rankings.slice(0,5).map((r,i)=><div className="rank-row" key={r.player_name}><span className="rank-number">{formatNumber(i+1).padStart(2,"0")}</span><b>{r.player_name}</b><strong>{formatNumber(Number(r.points))} pts</strong></div>)}
+            {!rankings.length&&<Empty text="Rankings appear after completed match results are entered."/>}
+          </div>
+        </div>
+      </div>}
+      {section==="Players"&&<div className="content"><div className="section-heading"><div><span className="kicker">THE COMMUNITY</span><h2>Player directory</h2></div><input className="search" placeholder="Search players..." value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="panel table-panel"><div className="table-head"><span>PLAYER</span><span>CLUB / DISTRICT</span><span>CATEGORY</span><span>STATUS</span></div>{filteredPlayers.map(p=><div className="table-row" key={p.id}><div className="player-cell"><div className="avatar">{p.full_name?.[0]}</div><div><b>{p.full_name}</b><small>{p.email||"Player profile"}</small></div></div><span>{p.club||"—"} / {p.district||"—"}</span><span>{p.category}</span><span className="tag green">Active</span></div>)}{!filteredPlayers.length&&<Empty text="No player profiles found."/>}</div></div>}
+      {section==="Tournaments"&&(
+        <div className="content">
+          <div className="section-heading"><div><span className="kicker">COMPETE & GROW</span><h2>Tournament centre</h2></div></div>
+          {admin&&<div className="panel form-panel">
+            <PanelTitle title="Create tournament" subtitle="Player registration opens when you publish an upcoming tournament. AI fixtures are currently available for singles."/>
+            <form className="form-grid" onSubmit={e=>{e.preventDefault();post("tournaments",form,"Tournament created.");setForm({name:"",category:"Singles",fixture_format:"single_elimination",age_group:"Open",venue:"",start_date:"",end_date:"",status:"Upcoming",description:""})}}>
+              <Field label="Tournament name"><input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field>
+              <Field label="Format"><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option>Singles</option><option>Doubles</option><option>Team</option></select></Field>
+              <Field label="Fixture format"><select value={form.fixture_format} onChange={e=>setForm({...form,fixture_format:e.target.value})}><option value="single_elimination">Single elimination</option><option value="round_robin">Round robin</option></select></Field>
+              <Field label="Age group"><input value={form.age_group} onChange={e=>setForm({...form,age_group:e.target.value})}/></Field>
+              <Field label="Venue"><input value={form.venue} onChange={e=>setForm({...form,venue:e.target.value})}/></Field>
+              <Field label="Start date"><input required type="date" value={form.start_date} onChange={e=>setForm({...form,start_date:e.target.value})}/></Field>
+              <Field label="End date"><input required type="date" value={form.end_date} onChange={e=>setForm({...form,end_date:e.target.value})}/></Field>
+              <button className="primary-btn">Save tournament</button>
+            </form>
+          </div>}
+          <div className="cards-grid">
+            {tournaments.map(t=><div className="panel tournament-card" key={t.id}>
+              <div className="card-top"><span className="tag pink">{t.category}</span><span className="tag">{t.status}</span></div>
+              <h3>{t.name}</h3>
+              <p>{t.description||"Competition details will be announced by the organiser."}</p>
+              <div className="card-meta">◷ {formatDate(t.start_date)} — {formatDate(t.end_date)}</div>
+              <div className="card-meta">⌖ {t.venue||"Venue TBA"} · {t.age_group}</div>
+              <div className="card-meta">{formatNumber(Number(t.entry_count||0))} registered entrant(s) · {t.fixture_format==="round_robin"?"Round robin":"Single elimination"}</div>
+              <div className="tournament-actions">
+                {isRegistrationOpen(t)&&user?.role==="player"&&
+                  <button className={t.is_registered?"outline-btn":"primary-btn"} disabled={fixtureBusy===t.id} onClick={()=>void changeTournamentRegistration(t)}>{fixtureBusy===t.id?"Saving…":t.is_registered?"Withdraw registration":"Register for tournament"}</button>}
+                {isRegistrationOpen(t)&&!user&&<button className="primary-btn" onClick={()=>{setAuthRole("player");setAuthMode("login");setAuthOpen(true)}}>Sign in to register</button>}
+                {isRegistrationOpen(t)&&admin&&<span className="tag green">Open for player registration</span>}
+                {user?.role==="player"&&t.is_registered&&t.fixtures_generated&&<span className="tag green">Registered · fixtures locked</span>}
+                {user?.role==="player"&&t.is_registered&&!isRegistrationOpen(t)&&!t.fixtures_generated&&<span className="tag green">Registered · registration closed</span>}
+                {t.fixtures_generated&&!t.is_registered&&<span className="tag">Registration closed · fixtures generated</span>}
+                {!isRegistrationOpen(t)&&!t.fixtures_generated&&!(user?.role==="player"&&t.is_registered)&&<span className="tag">Registration closed</span>}
+                {t.fixtures_generated&&<button className="outline-btn" onClick={()=>openedFixtureTournament===t.id?setOpenedFixtureTournament(null):void loadTournamentFixtures(t.id)}>{openedFixtureTournament===t.id?"Hide fixtures":"View fixtures"}</button>}
+                {admin&&t.category==="Singles"&&Number(t.entry_count)>=2&&(!t.fixtures_generated||tournamentFixtures[t.id]?.can_regenerate)&&
+                  <button className="primary-btn" disabled={fixtureBusy===t.id} onClick={()=>void generateTournamentFixtures(t.id)}>{fixtureBusy===t.id?"Generating…":t.fixtures_generated?"Regenerate AI seeds":"Generate AI fixtures"}</button>}
+              </div>
+              {t.category!=="Singles"&&<p className="muted">Players can register individually. Doubles/team pairing is managed by the organiser; AI fixture generation currently supports singles only.</p>}
+              {t.fixtures_generated&&openedFixtureTournament===t.id&&tournamentFixtures[t.id]&&
+                <div className="fixture-board">
+                  <div className="fixture-seeds"><b>AI recommended seed order</b>{tournamentFixtures[t.id].seed_order.map(seed=><span key={seed.player_id}>#{seed.seed} · {seed.player_name}</span>)}</div>
+                  {Array.from(new Set(tournamentFixtures[t.id].fixtures.map(fixture=>fixture.round_number))).map(round=>
+                    <div className="fixture-round" key={round}>
+                      <b>Round {round}</b>
+                      {tournamentFixtures[t.id].fixtures.filter(fixture=>fixture.round_number===round).map(fixture=>
+                        <div className="fixture-match" key={fixture.id}>
+                          <span>{fixture.player_a}</span><strong>{fixture.score_a===null?"—":`${fixture.score_a} : ${fixture.score_b}`}</strong><span>{fixture.player_b}</span>
+                          <small>{fixture.winner?`Winner: ${fixture.winner}`:fixture.status}</small>
+                        </div>)}
+                    </div>)}
+                </div>}
+            </div>)}
+            {!tournaments.length&&<div className="panel"><Empty text="No tournaments published yet."/></div>}
+          </div>
+        </div>
+      )}
+      {section==="Live Arena"&&(
+        <div className="content">
+          <div className="section-heading">
+            <div>
+              <span className="kicker">COURT-SIDE, AS IT HAPPENS</span>
+              <h2>Live tournament arena</h2>
+              <p className="muted" role="status" aria-live="polite">{liveError?`${liveError} Retrying automatically.`:liveUpdatedAt?`Public scores update every 3 seconds. Last update ${new Date(liveUpdatedAt).toLocaleTimeString()}.`:"Connecting to public live scores..."}</p>
+            </div>
+            <div className="live-actions">
+              <span className="live-badge"><i/> {liveError?"RECONNECTING":liveUpdatedAt?"LIVE UPDATES":"CONNECTING"}</span>
+              <button className="outline-btn" onClick={()=>setLiveRefreshRequest(value=>value+1)}>Refresh scores</button>
+            </div>
+          </div>
+          <div className="live-grid">
+            {liveMatches.map(m=>(
+              <div className="live-card" key={m.id}>
+                <div className="live-card-top"><span className="live-badge"><i/> LIVE NOW</span><span className="tag">{m.category}</span></div>
+                <div className="court-label">COURT MATCH · #{m.id}</div>
+                <div className="live-contest"><div><b>{m.player_a}</b><small>Side A</small></div><strong>{formatNumber(Number(m.score_a))}</strong></div>
+                <div className="live-contest"><div><b>{m.player_b}</b><small>Side B</small></div><strong>{formatNumber(Number(m.score_b))}</strong></div>
+                <div className="live-foot">Tournament #{formatNumber(Number(m.tournament_id))} · {m.match_date?formatDate(m.match_date):"Date TBA"}</div>
+              </div>
+            ))}
+            {!liveMatches.length&&<div className="panel"><Empty text="No matches are live right now. An administrator can mark a scheduled match as Live from the Matches section."/></div>}
+          </div>
+          <div className="panel">
+            <PanelTitle title="Recent completed matches" subtitle="Latest verified results recorded in the station database"/>
+            {completedMatches.slice(0,8).map(m=>(
+              <div className="match-row" key={m.id}>
+                <div><b>{m.player_a}</b><small>{m.category} · Completed</small></div>
+                <strong>{formatNumber(Number(m.score_a))} : {formatNumber(Number(m.score_b))}</strong>
+                <div><b>{m.player_b}</b><small>{m.winner ? `Winner: ${m.winner}` : "Result recorded"}</small></div>
+              </div>
+            ))}
+            {!completedMatches.length&&<Empty text="Completed match results will appear here."/>}
+          </div>
+        </div>
+      )}
+      {section==="Performance"&&(
+        <div className="content">
+          <div className="section-heading">
+            <div>
+              <span className="kicker">PLAYER DEVELOPMENT</span>
+              <h2>Strength & weakness</h2>
+              <p className="muted">Review recorded singles results, administrator-assessed skills, and player-entered development notes.</p>
+            </div>
+            {performance&&<span className="tag pink">{performance.player.full_name} · {performance.player.category}</span>}
+          </div>
+          {admin&&<div className="panel form-panel">
+            <PanelTitle title="Select player and assess skills" subtitle="Rate each skill from 1 (needs development) to 10 (strong). Only administrators can save ratings."/>
+            <Field label="Player">
+              <select value={selectedPerformancePlayer} onChange={e=>setSelectedPerformancePlayer(e.target.value)}>
+                <option value="">Select a player</option>
+                {players.map(p=><option value={p.id} key={p.id}>{p.full_name}</option>)}
+              </select>
+            </Field>
+            {performance&&<form className="form-grid" onSubmit={saveSkillRatings}>
+              <Field label="Serve (1–10)"><input required type="number" min="1" max="10" step="1" value={skillDraft.serve} onChange={e=>setSkillDraft({...skillDraft,serve:e.target.value})}/></Field>
+              <Field label="Forehand (1–10)"><input required type="number" min="1" max="10" step="1" value={skillDraft.forehand} onChange={e=>setSkillDraft({...skillDraft,forehand:e.target.value})}/></Field>
+              <Field label="Backhand (1–10)"><input required type="number" min="1" max="10" step="1" value={skillDraft.backhand} onChange={e=>setSkillDraft({...skillDraft,backhand:e.target.value})}/></Field>
+              <Field label="Footwork (1–10)"><input required type="number" min="1" max="10" step="1" value={skillDraft.footwork} onChange={e=>setSkillDraft({...skillDraft,footwork:e.target.value})}/></Field>
+              <button className="primary-btn">Save skill ratings</button>
+            </form>}
+          </div>}
+          {performanceError&&<p className="warning-note" role="alert">{performanceError}</p>}
+          {performance&&<>
+            <div className="stats-grid">
+              <Stat label="Completed singles" value={formatNumber(performance.match_results.matches_played)} icon="◎"/>
+              <Stat label="Wins" value={formatNumber(performance.match_results.wins)} icon="↗"/>
+              <Stat label="Losses" value={formatNumber(performance.match_results.losses)} icon="↘"/>
+              <Stat label="Win rate (%)" value={`${formatNumber(performance.match_results.win_rate)}%`} icon="%"/>
+            </div>
+            <div className="two-grid">
+              <div className="panel chart-panel">
+                <PanelTitle title="Match performance" subtitle="Calculated from completed singles matches recorded under this player's exact name."/>
+                {performance.match_results.matches_played?
+                  <div className="bar-chart">{performanceMetrics.map((metric,i)=><div className="bar-row" key={metric.label}><span>{metric.label}</span><div className="bar-track"><div className="bar-fill" style={{width:`${Math.max(0,Math.min(100,metric.value/metric.max*100))}%`,animationDelay:`${i*90}ms`}}/></div><b>{metric.display}</b></div>)}</div>
+                  :<Empty text="No completed singles results are recorded for this player yet."/>}
+              </div>
+              <div className="panel chart-panel">
+                <PanelTitle title="Skill strengths & development areas" subtitle="Administrator-assessed ratings. Higher values indicate stronger assessed skills."/>
+                {skillMetrics.length?
+                  <div className="bar-chart">{skillMetrics.map((metric,i)=><div className="bar-row" key={metric.label}><span>{metric.label}</span><div className="bar-track"><div className="bar-fill" style={{width:`${metric.value*10}%`,animationDelay:`${i*90}ms`}}/></div><b>{metric.value}/10</b></div>)}</div>
+                  :<Empty text="No skill ratings yet. An administrator can assess the player using the form above."/>}
+              </div>
+            </div>
+            <div className="panel form-panel">
+              <PanelTitle title="Player-reported strengths & improvement plan" subtitle="Private to this player and station administrators. These notes are not used in AI fixture requests."/>
+              {user?.role==="player"?<form className="form-grid" onSubmit={saveSelfAssessment}>
+                <Field label="My strengths"><textarea maxLength={2000} rows={5} value={selfAssessmentDraft.strengths} onChange={e=>setSelfAssessmentDraft({...selfAssessmentDraft,strengths:e.target.value})} placeholder="What parts of your game feel strong?"/></Field>
+                <Field label="Areas I want to improve"><textarea maxLength={2000} rows={5} value={selfAssessmentDraft.improvements} onChange={e=>setSelfAssessmentDraft({...selfAssessmentDraft,improvements:e.target.value})} placeholder="What would you like to work on next?"/></Field>
+                <button className="primary-btn">Save my notes</button>
+              </form>:<div className="assessment-readonly">
+                <div><b>Reported strengths</b><p>{performance.self_assessment?.strengths||"No player-reported strengths yet."}</p></div>
+                <div><b>Improvement goals</b><p>{performance.self_assessment?.improvements||"No player-reported improvement goals yet."}</p></div>
+              </div>}
+            </div>
+            <p className="warning-note">Match statistics use completed singles records only and are not an official ranking or coaching diagnosis. Doubles results and names that differ from the registered player name are not attributed.</p>
+          </>}
+        </div>
+      )}
+      {section==="Player Settings"&&user?.role==="player"&&<div className="content">
+        <div className="section-heading"><div><span className="kicker">YOUR ACCOUNT</span><h2>Player settings</h2><p className="muted">Manage the profile photo associated with your player account.</p></div></div>
+        <div className="panel profile-settings">
+          <div className="profile-photo-preview">
+            {profilePhotoUrl?<Image src={profilePhotoUrl} alt="Your private profile photo" width={144} height={144} unoptimized/>:<div className="avatar">{user.full_name[0]?.toUpperCase()}</div>}
+          </div>
+          <div className="profile-photo-controls">
+            <h3>Profile photo</h3>
+            <p className="muted">JPEG, PNG, or WebP · up to 5 MB. Your image is validated and converted to WebP. It is only available to your signed-in account.</p>
+            <input ref={profilePhotoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event=>void uploadProfilePhoto(event)}/>
+            <div className="tournament-actions"><button className="primary-btn" onClick={()=>profilePhotoInput.current?.click()}>Choose photo</button><button className="outline-btn" disabled={!profilePhotoUrl} onClick={()=>void removeProfilePhoto()}>Remove photo</button></div>
+            {profilePhotoError&&<p className="warning-note" role="alert">{profilePhotoError}</p>}
+          </div>
+        </div>
+      </div>}
+      {section==="Calendar"&&(
+        <div className="content">
+          <div className="section-heading">
+            <div><span className="kicker">PLAN YOUR SEASON</span><h2>12-month event calendar</h2><p className="muted">Events are shown for the coming 365 days.</p></div>
+            <div className="month-controls">
+              <button className="outline-btn" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}>←</button>
+              <b>{monthTitle}</b>
+              <button className="outline-btn" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}>→</button>
+            </div>
+          </div>
+          {admin&&<div className="panel form-panel">
+            <PanelTitle title="Add calendar event" subtitle="Publish training, trials, tournaments and federation dates"/>
+            <form className="form-grid" onSubmit={e=>{e.preventDefault();post("events",eventForm,"Calendar event added.");setEventForm({title:"",event_type:"Tournament",event_date:"",venue:"",description:""})}}>
+              <Field label="Event title"><input required value={eventForm.title} onChange={e=>setEventForm({...eventForm,title:e.target.value})}/></Field>
+              <Field label="Type"><select value={eventForm.event_type} onChange={e=>setEventForm({...eventForm,event_type:e.target.value})}><option>Tournament</option><option>Training</option><option>Selection trial</option><option>Meeting</option><option>General</option></select></Field>
+              <Field label="Date"><input required type="date" value={eventForm.event_date} onChange={e=>setEventForm({...eventForm,event_date:e.target.value})}/></Field>
+              <Field label="Venue"><input value={eventForm.venue} onChange={e=>setEventForm({...eventForm,venue:e.target.value})}/></Field>
+              <button className="primary-btn">Add event</button>
+            </form>
+          </div>}
+          <div className="panel calendar-panel">
+            <div className="calendar-title"><b>{monthTitle}</b><span>{formatNumber(monthEvents.length)} event(s)</span></div>
+            <div className="calendar-list">
+              {monthEvents.map(ev=><div className="calendar-event" key={ev.id}>
+                <div className="event-date"><b>{formatDate(ev.event_date,{day:"numeric"})}</b><small>{formatDate(ev.event_date,{month:"short"})}</small></div>
+                <div className="grow"><b>{ev.title}</b><small>{ev.event_type} · {ev.venue||"Venue to be announced"}</small></div>
+              </div>)}
+              {!monthEvents.length&&<Empty text="No events in this month yet. Administrators can add confirmed events."/>}
+            </div>
+          </div>
+        </div>
+      )}
+      {section==="Rankings"&&(
+        <div className="content">
+          <div className="section-heading"><div><span className="kicker">EARN YOUR PLACE</span><h2>Player rankings</h2><p className="muted">Calculated from recorded completed matches using the current configurable points rule.</p></div></div>
+          <div className="panel table-panel">
+            <div className="table-head ranking-head"><span>RANK</span><span>PLAYER</span><span>POINTS</span></div>
+            {rankings.map(r=><div className="table-row ranking-head" key={r.player_name}><b className="rank-number">#{formatNumber(Number(r.rank))}</b><b>{r.player_name}</b><strong>{formatNumber(Number(r.points))} pts</strong></div>)}
+            {!rankings.length&&<Empty text="No ranking points yet. Complete a match to begin the demo ranking table."/>}
+          </div>
+          <p className="warning-note">Demo calculation only — an authorized ranking officer must approve the official points policy before real rankings are published.</p>
+        </div>
+      )}
+      {section==="Matches"&&<div className="content"><div className="section-heading"><div><span className="kicker">THE GAME, RECORDED</span><h2>Match results</h2></div></div>{admin&&<div className="panel form-panel"><PanelTitle title="Record match result" subtitle="Select the event format and enter the final score"/><form className="form-grid" onSubmit={e=>{e.preventDefault();post("matches",{...matchForm,tournament_id:Number(matchForm.tournament_id),score_a:Number(matchForm.score_a),score_b:Number(matchForm.score_b)},"Match saved.");setMatchForm({tournament_id:"",category:"Singles",player_a:"",player_b:"",score_a:"0",score_b:"0",match_date:"",status:"Scheduled"})}}><Field label="Tournament"><select required value={matchForm.tournament_id} onChange={e=>setMatchForm({...matchForm,tournament_id:e.target.value})}><option value="">Select tournament</option>{tournaments.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select></Field><Field label="Format"><select value={matchForm.category} onChange={e=>setMatchForm({...matchForm,category:e.target.value})}><option>Singles</option><option>Doubles</option></select></Field><Field label="Side A (player / pair)"><input required value={matchForm.player_a} onChange={e=>setMatchForm({...matchForm,player_a:e.target.value})}/></Field><Field label="Side B (player / pair)"><input required value={matchForm.player_b} onChange={e=>setMatchForm({...matchForm,player_b:e.target.value})}/></Field><Field label="Score A"><input type="number" min="0" value={matchForm.score_a} onChange={e=>setMatchForm({...matchForm,score_a:e.target.value})}/></Field><Field label="Score B"><input type="number" min="0" value={matchForm.score_b} onChange={e=>setMatchForm({...matchForm,score_b:e.target.value})}/></Field><Field label="Match date"><input type="date" value={matchForm.match_date} onChange={e=>setMatchForm({...matchForm,match_date:e.target.value})}/></Field><Field label="Match status"><select value={(matchForm as any).status||"Scheduled"} onChange={e=>setMatchForm({...matchForm,...({status:e.target.value} as any)})}><option>Scheduled</option><option>Live</option><option>Completed</option></select></Field><button className="primary-btn">Save match</button></form></div>}<div className="panel table-panel">{matches.map(m=><div className="match-row" key={m.id}><div><b>{m.player_a}</b><small>{m.category} · {m.status}</small></div>      <strong>{formatNumber(Number(m.score_a))} : {formatNumber(Number(m.score_b))}</strong><div><b>{m.player_b}</b><small>{m.winner?`Winner: ${m.winner}`:"Awaiting result"}</small></div></div>)}{!matches.length&&<Empty text="No match records yet."/>}</div></div>}
+      {section==="Insights"&&<div className="content"><div className="section-heading"><div><span className="kicker">PERFORMANCE, MADE CLEAR</span><h2>Player insights & comparison</h2><p className="muted">A simple comparison of recorded demo ranking points. Official federation ranking methodology must be approved separately.</p></div></div>
+        <div className="insight-grid"><div className="panel chart-panel"><PanelTitle title="Ranking points comparison" subtitle="Top six players by current recorded points"/>{comparisonRows.length ? <div className="bar-chart">{comparisonRows.map((r,i)=><div className="bar-row" key={r.player_name}><span>{r.player_name}</span><div className="bar-track"><div className="bar-fill" style={{width:`${Math.max(4, Math.min(100, (Number(r.points)/(Number(comparisonRows[0]?.points)||1))*100))}%`,animationDelay:`${i*90}ms`}}/></div><b>{formatNumber(Number(r.points))}</b></div>)}</div> : <Empty text="Player comparisons will appear after verified match results generate ranking points."/>}</div>
+        <div className="panel"><PanelTitle title="Station performance" subtitle="Current database activity"/><div className="metric-list"><div><span>Registered players</span><b>{formatNumber(players.length)}</b></div><div><span>Completed matches</span><b>{formatNumber(completedMatches.length)}</b></div><div><span>Live matches</span><b>{formatNumber(liveMatches.length)}</b></div><div><span>Published tournaments</span><b>{formatNumber(tournaments.length)}</b></div></div><p className="muted">Comparisons are based only on data currently stored in this local database. No player statistics are invented.</p></div></div>
+      </div>}
+      {section==="Manage"&&admin&&<div className="content"><div className="section-heading"><div><span className="kicker">STATION CONTROL</span><h2>Administrator workspace</h2></div></div><div className="panel form-panel"><PanelTitle title="Ranking policy settings" subtitle="Set demo points per match win. This is not an official federation formula."/><div className="form-grid"><Field label="Points per win"><input type="number" min="0" max="1000" value={points} onChange={e=>setPoints(e.target.value)}/></Field><button className="primary-btn" onClick={saveRule}>Save ranking rule</button></div></div><div className="panel"><PanelTitle title="Administrator permissions" subtitle="Only accounts created through the local admin setup script receive the admin role."/><p className="muted">Player self-registration cannot grant administrator privileges. Keep administrator credentials private.</p></div></div>}
+      {section==="Overview"&&<section className="content sponsor-section" aria-labelledby="sponsor-title">
+        <div className="sponsor-heading">
+          <div><span className="kicker">GROW THE GAME</span><h2 id="sponsor-title">Sponsor categories</h2><p>Partner with Table Tennis Station to support players, competitions, and local table tennis.</p></div>
+        </div>
+        <div className="sponsor-grid">
+          <article className="sponsor-card"><span className="sponsor-category">✦ Premier</span><h3>Presenting Partner</h3><p>Support the station and connect your brand with the wider table tennis community.</p></article>
+          <article className="sponsor-card"><span className="sponsor-category">🏆 Tournament</span><h3>Competition Partner</h3><p>Help make tournaments, player development, and match-day experiences possible.</p></article>
+          <article className="sponsor-card"><span className="sponsor-category">♥ Community</span><h3>Community Partner</h3><p>Encourage access, participation, and a welcoming place for players at every level.</p></article>
+        </div>
+      </section>}
+      <footer className="footer"><span>© {new Intl.NumberFormat(locale,{useGrouping:false}).format(new Date().getFullYear())} Table Tennis Station</span><div><a href="/terms">Terms & Conditions</a><a href="/privacy">Privacy Policy</a>{API&&<a href={`${API}/docs`} target="_blank" rel="noreferrer">API docs ↗</a>}</div></footer>
+    </section>
+    {authOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}><div className="auth-modal"><button className="close" onClick={()=>setAuthOpen(false)}>×</button><div className="modal-brand"><Image src="/logo.webp" alt="Station logo" width={60} height={60}/><span>TABLE TENNIS STATION</span></div><span className="kicker">{authMode==="register"?"BECOME PART OF THE COMMUNITY":"WELCOME BACK"}</span><h2>{authMode==="register"?"Create player account":"Sign in to your station"}</h2><p className="muted">Choose the correct sign-in area. Administrator accounts are created privately by the system owner.</p>
+      <div className="auth-role-switch"><button type="button" className={authRole==="player"?"selected":""} onClick={()=>{setAuthRole("player");setAuthMode("login")}}>Player Login</button><button type="button" className={authRole==="admin"?"selected":""} onClick={()=>{setAuthRole("admin");setAuthMode("login")}}>Admin Login</button></div>
+      <form onSubmit={submitAuth} className="auth-form">{authMode==="register"&&<><Field label="Full name"><input required minLength={2} value={name} onChange={e=>setName(e.target.value)}/></Field>
+      <Field label="Phone number"><input value={profile.phone} onChange={e=>setProfile({...profile,phone:e.target.value})}/></Field>
+      <Field label="Date of birth"><input type="date" value={profile.date_of_birth} onChange={e=>setProfile({...profile,date_of_birth:e.target.value})}/></Field>
+      <Field label="Gender"><select value={profile.gender} onChange={e=>setProfile({...profile,gender:e.target.value})}><option value="">Prefer not to say</option><option>Male</option><option>Female</option><option>Other</option></select></Field>
+      <Field label="Playing hand"><select value={profile.playing_hand} onChange={e=>setProfile({...profile,playing_hand:e.target.value})}><option value="">Select</option><option>Right</option><option>Left</option></select></Field>
+      <Field label="Player category"><select value={profile.category} onChange={e=>setProfile({...profile,category:e.target.value})}><option>Open</option><option>Junior</option><option>Senior</option><option>Veteran</option></select></Field>
+      <Field label="Club"><input value={profile.club} onChange={e=>setProfile({...profile,club:e.target.value})}/></Field>
+      <Field label="District"><input value={profile.district} onChange={e=>setProfile({...profile,district:e.target.value})}/></Field></>}<Field label="Email"><input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></Field><Field label={authMode==="register"?"Password (at least 12 characters)":"Password"}><input required type="password" minLength={authMode==="register"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)}/></Field>{authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms & Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}<button className="pink-btn full" disabled={authMode==="register"&&!terms}>{authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button></form><div className="switch-auth">{authRole==="admin"?"Need player access?":"New player?"} <button onClick={()=>{setAuthRole("player");setAuthMode(authMode==="register"?"login":"register")}}>{authMode==="register"?"Sign in":"Create an account"}</button></div><p className="tiny-note">Administrator accounts are provisioned by the system owner. Public registration always creates a player account.</p></div></div>}
+    </main>
+  );
+}
+
+function Stat({label,value,icon}:{label:string;value:string|number;icon:string}){return <div className="stat-card"><span>{icon}</span><div><strong>{value}</strong><small>{label}</small></div></div>}
+function PanelTitle({title,subtitle}:{title:string;subtitle:string}){return <div className="panel-title"><div><h3>{title}</h3><p>{subtitle}</p></div></div>}
+function Empty({text}:{text:string}){return <div className="empty">{text}</div>}
+function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="field"><span>{label}</span>{children}</label>}
