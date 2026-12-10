@@ -1,6 +1,8 @@
 from datetime import date, timedelta
+from dataclasses import dataclass
 from pathlib import Path
 import os
+import secrets
 from dotenv import load_dotenv
 from fastapi import FastAPI, Depends, HTTPException, Header, Response, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +10,16 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from .security import APP_ENV, DUMMY_PASSWORD_HASH, hash_password, verify_password, create_token, decode_token
+from .security import (
+    APP_ENV,
+    DUMMY_PASSWORD_HASH,
+    admin_credential_version,
+    create_environment_admin_token,
+    create_token,
+    decode_token,
+    hash_password,
+    verify_password,
+)
 from .database import engine, get_db
 from . import models, schemas
 from .fixture_ai import recommend_seed_order
@@ -50,6 +61,15 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+@dataclass(frozen=True)
+class EnvironmentAdminPrincipal:
+    id: int = 0
+    full_name: str = "Station Administrator"
+    email: str = ""
+    role: str = "admin"
+    auth_provider: str = "environment"
+
+
 @app.middleware("http")
 async def add_security_headers(request, call_next):
     response = await call_next(request)
@@ -69,9 +89,31 @@ def user_from_header(authorization: str | None, db: Session):
     payload = decode_token(authorization[7:])
     if not payload:
         raise HTTPException(401, "Session expired. Please sign in again.")
-    user = db.get(models.User, int(payload["sub"]))
+    if payload.get("auth_provider") == "environment":
+        admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+        admin_password = os.getenv("ADMIN_PASSWORD", "")
+        if (
+            payload.get("role") != "admin"
+            or payload.get("sub") != "environment-admin"
+            or not admin_email
+            or not 12 <= len(admin_password) <= 128
+            or payload.get("credential_version")
+            != admin_credential_version(admin_email, admin_password)
+        ):
+            raise HTTPException(401, "Administrator session is no longer authorized.")
+        return EnvironmentAdminPrincipal(
+            full_name=os.getenv("ADMIN_NAME", "Station Administrator").strip() or "Station Administrator",
+            email=admin_email,
+        )
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise HTTPException(401, "The session token is invalid.") from error
+    user = db.get(models.User, user_id)
     if not user:
         raise HTTPException(401, "Account not found.")
+    if user.role == "admin":
+        raise HTTPException(401, "Database administrator sessions are no longer supported.")
     return user
 
 def admin_required(authorization: str | None, db: Session):
@@ -130,70 +172,70 @@ def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
 
 @app.post("/api/auth/login")
 def login(body: schemas.LoginIn, db: Session = Depends(get_db)):
-    user = db.scalar(select(models.User).where(models.User.email == body.email.lower().strip()))
+    email = body.email.lower().strip()
+    user = db.scalar(select(models.User).where(models.User.email == email))
     stored_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
     password_is_valid = verify_password(body.password, stored_hash)
     if not user or not password_is_valid:
+        admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+        if not user and email and secrets.compare_digest(email, admin_email):
+            raise HTTPException(403, "This is the administrator login. Choose Admin, or register a separate player account.")
         raise HTTPException(401, "Email or password is incorrect.")
+    if user.role == "admin":
+        raise HTTPException(403, "Use the separate administrator sign-in.")
     return {"access_token": create_token(user.id, user.role),
             "token_type": "bearer",
             "user": {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role}}
 
+@app.post("/api/auth/admin/login")
+def admin_login(body: schemas.LoginIn):
+    admin_name = os.getenv("ADMIN_NAME", "Station Administrator").strip() or "Station Administrator"
+    admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    admin_password = os.getenv("ADMIN_PASSWORD", "")
+    if not admin_email or not 12 <= len(admin_password) <= 128:
+        raise HTTPException(
+            503,
+            "Administrator credentials are not configured. Set ADMIN_EMAIL and ADMIN_PASSWORD in the API environment.",
+        )
+
+    email_matches = secrets.compare_digest(
+        body.email.lower().strip().encode("utf-8"),
+        admin_email.encode("utf-8"),
+    )
+    password_matches = secrets.compare_digest(
+        body.password.encode("utf-8"),
+        admin_password.encode("utf-8"),
+    )
+    if not email_matches or not password_matches:
+        raise HTTPException(401, "Email or password is incorrect.")
+
+    return {
+        "access_token": create_environment_admin_token(admin_email, admin_password),
+        "token_type": "bearer",
+        "user": {
+            "id": 0,
+            "full_name": admin_name,
+            "email": admin_email,
+            "role": "admin",
+            "auth_provider": "environment",
+        },
+    }
+
 @app.get("/api/auth/me")
 def me(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     user = user_from_header(authorization, db)
-    player = db.scalar(select(models.Player).where(models.Player.user_id == user.id))
+    player = None if user.role == "admin" else db.scalar(
+        select(models.Player).where(models.Player.user_id == user.id)
+    )
     return {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role,
             "player_id": player.id if player else None}
 
 @app.put("/api/auth/admin/credentials")
-def update_admin_credentials(
-    body: schemas.AdminCredentialsUpdateIn,
-    authorization: str | None = Header(default=None),
-    db: Session = Depends(get_db),
-):
-    user = admin_required(authorization, db)
-    if not verify_password(body.current_password, user.password_hash):
-        raise HTTPException(401, "Current password is incorrect.")
-
-    next_email = body.email.lower().strip() if body.email is not None else user.email
-    email_changed = next_email != user.email
-    password_changed = body.new_password is not None
-    if not email_changed and not password_changed:
-        raise HTTPException(400, "Enter a new email or password before saving.")
-
-    if email_changed:
-        existing_user = db.scalar(
-            select(models.User).where(
-                models.User.email == next_email,
-                models.User.id != user.id,
-            )
-        )
-        if existing_user:
-            raise HTTPException(409, "An account with this email already exists.")
-        user.email = next_email
-        player = db.scalar(select(models.Player).where(models.Player.user_id == user.id))
-        if player:
-            player.email = next_email
-
-    if body.new_password is not None:
-        user.password_hash = hash_password(body.new_password)
-
-    try:
-        db.commit()
-    except IntegrityError as error:
-        db.rollback()
-        raise HTTPException(409, "An account with this email already exists.") from error
-    db.refresh(user)
-    return {
-        "message": "Administrator account updated.",
-        "user": {
-            "id": user.id,
-            "full_name": user.full_name,
-            "email": user.email,
-            "role": user.role,
-        },
-    }
+def update_admin_credentials():
+    raise HTTPException(
+        410,
+        "Set ADMIN_EMAIL and ADMIN_PASSWORD in the API environment; do not store them in the database or source code.",
+    )
 
 @app.get("/api/player/profile/photo")
 def get_my_profile_photo(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):

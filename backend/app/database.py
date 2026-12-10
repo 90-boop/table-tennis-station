@@ -14,7 +14,10 @@ def _normalize_database_url(database_url: str) -> str:
     return database_url
 
 
-DATABASE_URL = _normalize_database_url(os.getenv("DATABASE_URL", "sqlite:///./tabletennis.db"))
+DATABASE_URL = _normalize_database_url(
+    os.getenv("SUPABASE_DATABASE_URL", "").strip()
+    or os.getenv("DATABASE_URL", "sqlite:///./tabletennis.db").strip()
+)
 is_sqlite = DATABASE_URL.lower().startswith("sqlite")
 if os.getenv("APP_ENV", "development").strip().lower() == "production" and is_sqlite:
     raise RuntimeError("Production requires a configured PostgreSQL DATABASE_URL.")

@@ -1,4 +1,4 @@
-import os, hashlib, secrets
+import os, hashlib, hmac, secrets
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -48,6 +48,24 @@ DUMMY_PASSWORD_HASH = hash_password("station-login-timing-check")
 def create_token(user_id: int, role: str) -> str:
     exp = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS)
     return jwt.encode({"sub": str(user_id), "role": role, "exp": exp}, SECRET_KEY, algorithm=ALGORITHM)
+
+def admin_credential_version(email: str, password: str) -> str:
+    message = f"{email.lower().strip()}\0{password}".encode("utf-8")
+    return hmac.new(SECRET_KEY.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+def create_environment_admin_token(email: str, password: str) -> str:
+    exp = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS)
+    return jwt.encode(
+        {
+            "sub": "environment-admin",
+            "role": "admin",
+            "auth_provider": "environment",
+            "credential_version": admin_credential_version(email, password),
+            "exp": exp,
+        },
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
 
 def decode_token(token: str):
     try:

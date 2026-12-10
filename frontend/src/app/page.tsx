@@ -14,7 +14,7 @@ const REGIONAL_FORMATS=[
   {value:"fr-FR",label:"Français · France"},
   {value:"ja-JP",label:"日本語 · 日本"}
 ];
-type User = { id:number; full_name:string; email:string; role:string };
+type User = { id:number; full_name:string; email:string; role:string; auth_provider?:"environment" };
 type Row = Record<string, any>;
 type BackendHealth = {status:string;app:string;database:string;version:string};
 type SkillRatings = { id:number; player_id:number; serve:number; forehand:number; backhand:number; footwork:number; updated_at:string };
@@ -38,6 +38,19 @@ type SkillRatingDraft = {serve:string;forehand:string;backhand:string;footwork:s
 type FixtureRow = {id:number;round_number:number;match_number:number;player_a:string;player_b:string;status:string;score_a:number|null;score_b:number|null;winner:string};
 type TournamentFixtures = {tournament_id:number;fixture_format:string;seed_order:{seed:number;player_id:number;player_name:string}[];fixtures:FixtureRow[];can_regenerate:boolean;seeding_engine:string};
 class SessionExpiredError extends Error {}
+const FEATURE_SCENES:Record<string,{kicker:string;headline:string;copy:string;image:string;alt:string}>={
+  Players:{kicker:"THE PEOPLE BEHIND EVERY POINT",headline:"A place for every player.",copy:"Find your community, follow progress, and celebrate the work behind every match.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis player preparing to play in an indoor club"},
+  Tournaments:{kicker:"FROM FIRST ROUND TO FINAL",headline:"Competition, with a home.",copy:"Discover events, check the draw, and take your next step to the table.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Player ready to return a shot at a table tennis table"},
+  "Live Arena":{kicker:"COURT-SIDE, AS IT HAPPENS",headline:"Every rally has a story.",copy:"Follow station scores and watch official international table tennis coverage.",image:"https://images.unsplash.com/photo-1518928286447-dc161b7cd6fb?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis match and player ready at the table"},
+  Calendar:{kicker:"MAKE TIME FOR THE GAME",headline:"The next match starts here.",copy:"See confirmed station events, training dates, and tournament days.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis player at practice"},
+  Rankings:{kicker:"BUILT POINT BY POINT",headline:"Progress you can follow.",copy:"Explore the station standings generated from recorded match results.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Player concentrating before a table tennis rally"},
+  Matches:{kicker:"THE GAME, RECORDED",headline:"One match at a time.",copy:"Review the scores and results entered into the station.",image:"https://images.unsplash.com/photo-1518928286447-dc161b7cd6fb?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis match in progress"},
+  Performance:{kicker:"TRAIN WITH PURPOSE",headline:"Turn practice into progress.",copy:"Review match trends, skill ratings, and your own development notes.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Player working on table tennis practice"},
+  Insights:{kicker:"SEE THE GAME DIFFERENTLY",headline:"Patterns tell a story.",copy:"Explore comparisons based only on the results saved in your station.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis athlete focused on the next point"},
+  Manage:{kicker:"STATION CONTROL",headline:"The details behind match day.",copy:"Manage event information and the station's demonstration ranking rule.",image:"https://images.unsplash.com/photo-1518928286447-dc161b7cd6fb?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis facilities ready for a match"},
+  "Account Security":{kicker:"OWNER ACCESS",headline:"Keep your station protected.",copy:"Administrator access is controlled by private API credentials.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Focused athlete in an indoor table tennis hall"},
+  "Player Settings":{kicker:"YOUR PLAYER PROFILE",headline:"Make your station profile yours.",copy:"Manage your personal details and private player photo.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Player at a table tennis club"}
+};
 
 export default function Home() {
   const [section,setSection] = useState("Overview");
@@ -81,19 +94,13 @@ export default function Home() {
   const [profilePhotoUrl,setProfilePhotoUrl] = useState("");
   const [profilePhotoError,setProfilePhotoError] = useState("");
   const [photoReload,setPhotoReload] = useState(0);
-  const [adminEmail,setAdminEmail] = useState("");
-  const [currentAdminPassword,setCurrentAdminPassword] = useState("");
-  const [newAdminPassword,setNewAdminPassword] = useState("");
-  const [confirmAdminPassword,setConfirmAdminPassword] = useState("");
-  const [adminCredentialsError,setAdminCredentialsError] = useState("");
-  const [adminCredentialsSuccess,setAdminCredentialsSuccess] = useState("");
-  const [adminCredentialsBusy,setAdminCredentialsBusy] = useState(false);
   const profilePhotoInput = useRef<HTMLInputElement>(null);
   const [apiError,setApiError] = useState("");
   const [backendHealth,setBackendHealth] = useState<BackendHealth|null>(null);
   const [authReady,setAuthReady] = useState(false);
   const [locale,setLocale] = useState("en-US");
   const [localeReady,setLocaleReady] = useState(false);
+  const [internationalVideoMode,setInternationalVideoMode] = useState<"live"|"featured"|null>(null);
 
   const headers = useMemo<Record<string,string>>(
     ()=>{
@@ -168,15 +175,6 @@ export default function Home() {
     setLocale(selection.value);
     setLocaleReady(true);
   },[]);
-  useEffect(()=>{
-    if(section!=="Account Security"||user?.role!=="admin") return;
-    setAdminEmail(user.email);
-    setCurrentAdminPassword("");
-    setNewAdminPassword("");
-    setConfirmAdminPassword("");
-    setAdminCredentialsError("");
-    setAdminCredentialsSuccess("");
-  },[section,user?.role]);
   useEffect(()=>{
     if(localeReady)localStorage.setItem("tts_locale",locale);
   },[locale,localeReady]);
@@ -321,14 +319,14 @@ export default function Home() {
     e.preventDefault();setNotice("");setAuthMessage("");
     if(!apiConfigured){setAuthMessage("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
     try{
-      const path=authMode==="register"?"register":"login";
+      const path=authRole==="admin"?"admin/login":authMode==="register"?"register":"login";
       const normalizedEmail=email.trim().toLowerCase();
       const payload=authMode==="register"?{full_name:name,email:normalizedEmail,password,accept_terms:terms,...profile,date_of_birth:profile.date_of_birth||null}:{email:normalizedEmail,password};
       const r=await fetch(`${API}/api/auth/${path}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const data=await r.json();
       if(!r.ok)throw new Error(data.detail||"Unable to continue.");
       if(authMode==="register"){setAuthMessage("Registration complete. Please sign in with Player Login.");setAuthMode("login");setAuthRole("player");setPassword("");return;}
-      if(data.user.role!==authRole) throw new Error(authRole==="admin"?"This account is not an administrator account.":"This is an administrator account. Choose Admin Login.");
+      if(data.user.role!==authRole) throw new Error("This account type is not authorized.");
       const activeStorage=rememberMe?localStorage:sessionStorage;
       const inactiveStorage=rememberMe?sessionStorage:localStorage;
       inactiveStorage.removeItem("tts_token");inactiveStorage.removeItem("tts_user");
@@ -395,73 +393,6 @@ export default function Home() {
       setNotice("Your performance strengths and improvement notes were saved.");
     }catch(error){
       setNotice(error instanceof Error?error.message:"Could not save your performance notes.");
-    }
-  }
-  async function saveAdminCredentials(e:React.FormEvent<HTMLFormElement>){
-    e.preventDefault();
-    setAdminCredentialsError("");
-    setAdminCredentialsSuccess("");
-    if(user?.role!=="admin"){
-      setAdminCredentialsError("Administrator access is required.");
-      return;
-    }
-    if(!API){
-      setAdminCredentialsError("Backend URL is not configured for this deployment.");
-      return;
-    }
-    const nextEmail=adminEmail.trim().toLowerCase();
-    const nextPassword=newAdminPassword||null;
-    const emailChanged=nextEmail!==user.email.toLowerCase();
-    if(!nextEmail){
-      setAdminCredentialsError("Enter a valid admin email.");
-      return;
-    }
-    if(nextPassword&&nextPassword!==confirmAdminPassword){
-      setAdminCredentialsError("The new password and confirmation do not match.");
-      return;
-    }
-    if(!nextPassword&&confirmAdminPassword){
-      setAdminCredentialsError("Enter a new password before confirming it.");
-      return;
-    }
-    if(nextEmail===user.email.toLowerCase()&&!nextPassword){
-      setAdminCredentialsError("Enter a new email or password before saving.");
-      return;
-    }
-    setAdminCredentialsBusy(true);
-    try{
-      const response=await fetch(`${API}/api/auth/admin/credentials`,{
-        method:"PUT",
-        headers,
-        body:JSON.stringify({
-          current_password:currentAdminPassword,
-          email:emailChanged?nextEmail:null,
-          new_password:nextPassword
-        })
-      });
-      const data=await response.json();
-      if(!response.ok) throw new Error(data.detail||"Could not update the administrator account.");
-      if(!data.user||typeof data.user.id!=="number"||typeof data.user.full_name!=="string"
-        ||typeof data.user.email!=="string"||data.user.role!=="admin"){
-        throw new Error("The server returned an invalid account response.");
-      }
-      const updatedUser:User=data.user;
-      setUser(updatedUser);
-      setAdminEmail(updatedUser.email);
-      setCurrentAdminPassword("");
-      setNewAdminPassword("");
-      setConfirmAdminPassword("");
-      const activeStorage=localStorage.getItem("tts_token")===token?localStorage:sessionStorage;
-      activeStorage.setItem("tts_user",JSON.stringify(updatedUser));
-      setAdminCredentialsSuccess(emailChanged&&nextPassword
-        ?"Admin email and password updated. Use them the next time you sign in."
-        :emailChanged
-          ?"Admin email updated. Use it the next time you sign in."
-          :"Admin password updated. Use it the next time you sign in.");
-    }catch(error){
-      setAdminCredentialsError(error instanceof Error?error.message:"Could not update the administrator account.");
-    }finally{
-      setAdminCredentialsBusy(false);
     }
   }
   async function uploadProfilePhoto(event:React.ChangeEvent<HTMLInputElement>){
@@ -586,7 +517,7 @@ export default function Home() {
     {label:"Footwork",value:performance.skill_ratings.footwork}
   ]:[];
   return (
-    <main className="app-shell player-theme">
+    <main className={`app-shell ${user?.role==="admin"?"admin-theme":"player-theme"}`}>
     <aside className="sidebar">
       <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div></div>
       <div className="side-label">WORKSPACE</div>
@@ -608,10 +539,17 @@ export default function Home() {
       </header>
       {notice&&<div className="notice" onClick={()=>setNotice("")}>{notice}<button>×</button></div>}
       {apiError&&<div className="notice" role="alert"><span>{apiError}</span><button onClick={()=>loadAll(token)}>Retry</button></div>}
+      {section!=="Overview"&&FEATURE_SCENES[section]&&<div className="feature-masthead" role="img" aria-label={`${FEATURE_SCENES[section].alt}. ${FEATURE_SCENES[section].headline} ${FEATURE_SCENES[section].copy}`} style={{backgroundImage:`linear-gradient(90deg,#060607f5 0%,#060607dd 42%,#06060778 74%,#06060755 100%),url("${FEATURE_SCENES[section].image}")`}}><div className="feature-masthead-copy"><span className="kicker">{FEATURE_SCENES[section].kicker}</span><h2>{FEATURE_SCENES[section].headline}</h2><p>{FEATURE_SCENES[section].copy}</p></div><span className="feature-masthead-mark" aria-hidden="true">T<span>TS</span></span></div>}
       {section==="Overview"&&<div className="content">
         <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Every player has<br/><em>a place to rise.</em></h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>openAuth("register")}>Create player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Explore tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
+        <div className="feature-tiles" aria-label="Explore the station">
+          <button className="feature-tile tile-players" onClick={()=>setSection("Players")}><span>COMMUNITY / 01</span><b>Meet the players</b><small>Find your people</small><i aria-hidden="true">↗</i></button>
+          <button className="feature-tile tile-events" onClick={()=>setSection("Tournaments")}><span>COMPETE / 02</span><b>Chase the next point</b><small>Find your tournament</small><i aria-hidden="true">↗</i></button>
+          <button className="feature-tile tile-matches" onClick={()=>setSection("Matches")}><span>MATCH DAY / 03</span><b>Every score matters</b><small>Follow the results</small><i aria-hidden="true">↗</i></button>
+        </div>
         <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon="♟"/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon="🏆"/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon="▦"/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon="◎"/></div>
         <div className="live-strip" onClick={()=>setSection("Live Arena")} role="button" tabIndex={0}><span className="live-pulse"></span><b>LIVE TOURNAMENT ARENA</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} match(es) currently live` : "No live matches at the moment"}</span><strong>Open arena ↗</strong></div>
+        <InternationalWatch videoMode={internationalVideoMode} setVideoMode={setInternationalVideoMode}/>
         <div className="section-heading"><div><span className="kicker">AT A GLANCE</span><h2>What's happening</h2></div><button className="text-btn" onClick={()=>setSection("Calendar")}>View calendar →</button></div>
         <div className="two-grid">
           <div className="panel">
@@ -685,6 +623,7 @@ export default function Home() {
       )}
       {section==="Live Arena"&&(
         <div className="content">
+          <InternationalWatch videoMode={internationalVideoMode} setVideoMode={setInternationalVideoMode}/>
           <div className="section-heading">
             <div>
               <span className="kicker">COURT-SIDE, AS IT HAPPENS</span>
@@ -800,18 +739,10 @@ export default function Home() {
         </div>
       </div>}
       {section==="Account Security"&&admin&&<div className="content">
-        <div className="section-heading"><div><span className="kicker">ADMINISTRATOR ACCOUNT</span><h2>Account security</h2><p className="muted">Change the email used to sign in or set a new password.</p></div></div>
+        <div className="section-heading"><div><span className="kicker">ADMINISTRATOR ACCOUNT</span><h2>Account security</h2><p className="muted">Your admin identity is managed separately from station and player data.</p></div></div>
         <div className="panel form-panel">
-          <PanelTitle title="Update admin credentials" subtitle="Your current password is required to save any changes."/>
-          {adminCredentialsError&&<p className="warning-note" role="alert">{adminCredentialsError}</p>}
-          {adminCredentialsSuccess&&<p className="muted" role="status">{adminCredentialsSuccess}</p>}
-          <form className="form-grid" onSubmit={saveAdminCredentials}>
-            <Field label="Admin email"><input required type="email" autoComplete="email" value={adminEmail} onChange={event=>setAdminEmail(event.target.value)}/></Field>
-            <Field label="Current password"><input required type="password" autoComplete="current-password" maxLength={128} value={currentAdminPassword} onChange={event=>setCurrentAdminPassword(event.target.value)}/></Field>
-            <Field label="New password (optional, at least 12 characters)"><input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={newAdminPassword} onChange={event=>setNewAdminPassword(event.target.value)}/></Field>
-            <Field label="Confirm new password"><input type="password" autoComplete="new-password" minLength={newAdminPassword?12:undefined} maxLength={128} value={confirmAdminPassword} onChange={event=>setConfirmAdminPassword(event.target.value)}/></Field>
-            <button className="primary-btn" type="submit" disabled={adminCredentialsBusy}>{adminCredentialsBusy?"Saving…":"Save account changes"}</button>
-          </form>
+          <PanelTitle title="Manage administrator account" subtitle="Update the admin login credentials in your API hosting environment."/>
+          <p className="muted">Set ADMIN_EMAIL and ADMIN_PASSWORD in Render's environment settings (or backend/.env locally), then restart or redeploy the API. Never commit the password to source control.</p>
         </div>
       </div>}
       {section==="Calendar"&&(
@@ -862,7 +793,7 @@ export default function Home() {
         <div className="insight-grid"><div className="panel chart-panel"><PanelTitle title="Ranking points comparison" subtitle="Top six players by current recorded points"/>{comparisonRows.length ? <div className="bar-chart">{comparisonRows.map((r,i)=><div className="bar-row" key={r.player_name}><span>{r.player_name}</span><div className="bar-track"><div className="bar-fill" style={{width:`${Math.max(4, Math.min(100, (Number(r.points)/(Number(comparisonRows[0]?.points)||1))*100))}%`,animationDelay:`${i*90}ms`}}/></div><b>{formatNumber(Number(r.points))}</b></div>)}</div> : <Empty text="Player comparisons will appear after verified match results generate ranking points."/>}</div>
         <div className="panel"><PanelTitle title="Station performance" subtitle="Current database activity"/><div className="metric-list"><div><span>Registered players</span><b>{formatNumber(players.length)}</b></div><div><span>Completed matches</span><b>{formatNumber(completedMatches.length)}</b></div><div><span>Live matches</span><b>{formatNumber(liveMatches.length)}</b></div><div><span>Published tournaments</span><b>{formatNumber(tournaments.length)}</b></div></div><p className="muted">Comparisons are based only on data currently stored in this local database. No player statistics are invented.</p></div></div>
       </div>}
-      {section==="Manage"&&admin&&<div className="content"><div className="section-heading"><div><span className="kicker">STATION CONTROL</span><h2>Administrator workspace</h2></div></div><div className="panel form-panel"><PanelTitle title="Ranking policy settings" subtitle="Set demo points per match win. This is not an official federation formula."/><div className="form-grid"><Field label="Points per win"><input type="number" min="0" max="1000" value={points} onChange={e=>setPoints(e.target.value)}/></Field><button className="primary-btn" onClick={saveRule}>Save ranking rule</button></div></div><div className="panel"><PanelTitle title="Administrator permissions" subtitle="Only accounts created through the local admin setup script receive the admin role."/><p className="muted">Player self-registration cannot grant administrator privileges. Keep administrator credentials private.</p></div></div>}
+      {section==="Manage"&&admin&&<div className="content"><div className="section-heading"><div><span className="kicker">STATION CONTROL</span><h2>Administrator workspace</h2></div></div><div className="panel form-panel"><PanelTitle title="Ranking policy settings" subtitle="Set demo points per match win. This is not an official federation formula."/><div className="form-grid"><Field label="Points per win"><input type="number" min="0" max="1000" value={points} onChange={e=>setPoints(e.target.value)}/></Field><button className="primary-btn" onClick={saveRule}>Save ranking rule</button></div></div><div className="panel"><PanelTitle title="Administrator permissions" subtitle="The API checks the separately configured admin email and password."/><p className="muted">Player self-registration never grants administrator privileges. Keep the Render environment password private.</p></div></div>}
       {section==="Overview"&&<section className="content sponsor-section" aria-labelledby="sponsor-title">
         <div className="sponsor-heading">
           <div><span className="kicker">GROW THE GAME</span><h2 id="sponsor-title">Sponsor categories</h2><p>Partner with Table Tennis Station to support players, competitions, and local table tennis.</p></div>
@@ -881,7 +812,7 @@ export default function Home() {
         <div className="modal-brand"><div className="auth-logo-stage"><Image src="/logo.webp" alt="Table Tennis Station logo" width={112} height={112}/></div><span>TABLE TENNIS STATION</span></div>
         <span className="kicker">{authMode==="register"?"PLAYER REGISTRATION":authRole==="admin"?"ADMINISTRATOR ACCESS":"WELCOME BACK"}</span>
         <h2 id="auth-title">{authMode==="register"?"Create your player account":authRole==="admin"?"Administrator login":"Player login"}</h2>
-        <p className="muted">{authRole==="admin"?"Admin access is limited to accounts provisioned by the station owner.":"Sign in to your player account or create one below."}</p>
+        <p className="muted">{authRole==="admin"?"Owner access. Use the private email and password set on the station API.":"Sign in to your player account or create one below."}</p>
         <div className="auth-role-switch" aria-label="Choose account type">
           <button type="button" className={authRole==="player"?"selected":""} aria-pressed={authRole==="player"} onClick={()=>selectAuthRole("player")}>Player</button>
           <button type="button" className={authRole==="admin"?"selected":""} aria-pressed={authRole==="admin"} onClick={()=>selectAuthRole("admin")}>Admin</button>
@@ -890,9 +821,11 @@ export default function Home() {
           onSubmit={submitAuth}
           onInvalidCapture={event=>{
             event.preventDefault();
-            setAuthMessage(authMode==="register"
-              ?"Complete the required fields with a valid email and a password of at least 12 characters."
-              :"Enter a valid email and a password of at least 8 characters.");
+            setAuthMessage(authRole==="admin"
+              ?"Enter the configured administrator email and password."
+              :authMode==="register"
+                ?"Complete the required fields with a valid email and a password of at least 12 characters."
+                :"Enter a valid email and a password of at least 8 characters.");
           }}
           className="auth-form"
         >
@@ -908,25 +841,32 @@ export default function Home() {
             <Field label="District"><input placeholder="District (optional)" value={profile.district} onChange={e=>setProfile({...profile,district:e.target.value})}/></Field>
           </>}
           <Field label="Email"><input required type="email" autoComplete={authMode==="register"?"email":"username"} autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" placeholder="Email" value={email} onChange={e=>setEmail(e.target.value)}/></Field>
-          <Field label={authMode==="register"?"Password (at least 12 characters)":"Password"}>
+          <Field label={authMode==="register"?"Password (at least 12 characters)":authRole==="admin"?"Admin password":"Password"}>
             <div className="password-field">
-              <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
+              <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:authRole==="admin"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
               <button className="toggle-password" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}><span aria-hidden="true">{showPassword?"◉":"◎"}</span></button>
             </div>
           </Field>
           {authMode==="login"&&<div className="auth-login-options">
             <label className="remember-me"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/><span>Stay signed in</span></label>
-            <button type="button" className="forgot-password" onClick={()=>setAuthMessage(authRole==="admin"?"Admin password recovery requires the secure Render database reset steps in the project README.":"Password recovery is not available in-app yet. Please contact the station administrator.")}>Forgot password?</button>
+            <button type="button" className="forgot-password" onClick={()=>setAuthMessage(authRole==="admin"?"Update ADMIN_EMAIL and ADMIN_PASSWORD in the API environment, then restart or redeploy the API.":"Password recovery is not available in-app yet. Please contact the station administrator.")}>Forgot password?</button>
           </div>}
           {authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms & Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}
           <button className="pink-btn full" disabled={authMode==="register"&&!terms}>{authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button>
         </form>
         {authRole==="player"&&<div className="switch-auth"><span>{authMode==="register"?"Already have an account?":"Don't have an account?"}</span><button type="button" onClick={togglePlayerAuthMode}>{authMode==="register"?"Sign in":"Sign up"}</button></div>}
-        <p className="tiny-note">Player registration never grants administrator access. Admin accounts are provisioned by the system owner.</p>
+        <p className="tiny-note">Player registration never grants administrator access. Admin credentials are configured only in the API environment.</p>
       </div>
     </div>}
     </main>
   );
+}
+
+function InternationalWatch({videoMode,setVideoMode}:{videoMode:"live"|"featured"|null;setVideoMode:(mode:"live"|"featured"|null)=>void}) {
+  return <section className="international-watch" aria-labelledby="international-watch-title">
+    <div className="watch-copy"><span className="kicker">THE WORLD'S BIGGEST STAGE</span><h2 id="international-watch-title">Feel the pace<br/><em>of the rally.</em></h2><p>Play a current WTT live stream when one is broadcasting, or watch a featured international match.</p><div className="watch-links"><a href="https://www.youtube.com/@WTTGlobal/streams" target="_blank" rel="noreferrer">WTT live streams ↗</a><a href="https://www.youtube.com/@ITTFWorld/streams" target="_blank" rel="noreferrer">ITTF live streams ↗</a></div><small>Streams depend on event timing, broadcast rights, and your location.</small></div>
+    <div className="watch-screen"><div className="watch-screen-top"><span><i/> {videoMode==="live"?"WORLD TABLE TENNIS · LIVE":"INTERNATIONAL MATCH"}</span><div><button className={videoMode==="live"?"selected":""} type="button" onClick={()=>setVideoMode("live")}>Watch live</button><button className={videoMode==="featured"?"selected":""} type="button" onClick={()=>setVideoMode("featured")}>Match replay</button></div></div>{videoMode?<iframe src={videoMode==="live"?"https://www.youtube-nocookie.com/embed/live_stream?channel=UC9ckyA_A3MfXUa0ttxMoIZw":"https://www.youtube-nocookie.com/embed/g3G2PdllD9M?rel=0"} title={videoMode==="live"?"World Table Tennis official live stream":"Official World Table Tennis international match broadcast"} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>:<button className="watch-poster" type="button" onClick={()=>setVideoMode("live")} aria-label="Load the official World Table Tennis live stream"><span className="watch-play">▶</span><span>WORLD TABLE TENNIS <b>LIVE STREAM</b></span></button>}<div className="watch-screen-caption">{videoMode==="live"?"Official WTT live channel · when no event is airing, choose Match replay or open the live channel.":"Official World Table Tennis broadcast · choose Watch live for an active stream."}</div></div>
+  </section>;
 }
 
 function Stat({label,value,icon}:{label:string;value:string|number;icon:string}){return <div className="stat-card"><span>{icon}</span><div><strong>{value}</strong><small>{label}</small></div></div>}

@@ -1,6 +1,6 @@
 export default function TermsPage() {
   return (
-    <main style={{maxWidth: 850, margin: "48px auto", padding: 24, lineHeight: 1.7}}>
+    <main className="legal-page">
       <a href="/">← Back to Table Tennis Station</a>
       <h1>Terms &amp; Conditions</h1>
       <p><strong>Development template — review and approve before public use.</strong></p>

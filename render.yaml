@@ -16,8 +16,16 @@ services:
         fromDatabase:
           name: table-tennis-station-preview-db
           property: connectionString
+      - key: SUPABASE_DATABASE_URL
+        sync: false
       - key: FRONTEND_ORIGINS
         sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_NAME
+        value: Mehedi Chowdhury
 
 databases:
   - name: table-tennis-station-preview-db

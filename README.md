@@ -67,21 +67,11 @@ For an existing V4 database created before this player-features release and with
 
 Do not use `stamp` on an empty database. If Alembic already tracks the database, run only `alembic upgrade head`. Back up the database before applying migrations.
 
-### 3. Create your administrator account
+### 3. Configure the single administrator login
 
-Open a **second** VS Code terminal using **Terminal → New Terminal**. It starts in the project root; run:
+Copy `backend/.env.example` to `backend/.env`. Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for the one owner account. Use a private password of 12–128 characters. Keep this file on the backend only; it is ignored by Git. The `/admin/sign-in` page and the Admin option in the main login both use these credentials. Administrator credentials are separate from player accounts; register a player account from the Player sign-up form to use player features.
 
-```powershell
-cd backend
-$env:ADMIN_NAME="Station Administrator"
-$env:ADMIN_EMAIL="put-your-own-email-here@example.com"
-$env:ADMIN_PASSWORD="Choose-A-Private-Password-At-Least-12"
-.\.venv\Scripts\python.exe -m app.create_admin
-```
-
-Replace the email and password values with your own. Do not send your password, API keys, or `.env` contents to anyone. Keep this terminal separate from the running server terminal.
-
-This command is for initial administrator provisioning. After signing in, use **Administration → Account Security** to change the admin email or password; the current password is required to save changes.
+Copy `frontend/.env.local.example` to `frontend/.env.local` and set `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000` for local development.
 
 ### 4. Start the backend
 
@@ -132,11 +122,11 @@ Keep the key only on the backend; never place it in a `NEXT_PUBLIC_*` setting or
 
 ## Database
 
-For local use, SQLite is stored at `backend/tabletennis.db`. SQLite foreign-key checks, write-ahead logging, and a busy timeout are enabled. The schema is versioned with Alembic; run `alembic upgrade head` before starting a new database. Production mode refuses SQLite and requires PostgreSQL, using a URL such as `postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`. URL-encode special characters in credentials. Store database credentials only in deployment secrets, and enable automated encrypted backups with a tested restore process.
+For local use, SQLite is stored at `backend/tabletennis.db`. The application can use a Supabase-hosted Postgres database by setting the private backend `SUPABASE_DATABASE_URL` to the connection string copied from the Supabase project's Connect dialog. This setting takes precedence over `DATABASE_URL`; keep it on the backend, never in a `NEXT_PUBLIC_*` frontend value. Run Alembic migrations against a new Supabase project before starting the API. Existing SQLite rows are not moved automatically; export and verify them before changing the active database. The Live Arena refreshes station scores every three seconds; it does not yet use Supabase WebSocket subscriptions.
 
 ## Production configuration
 
-Set `APP_ENV=production`, a private random `SECRET_KEY` of at least 32 characters, `DATABASE_URL` for the production database, and `FRONTEND_ORIGINS` to the exact HTTPS frontend origin(s), without paths or wildcards. The API refuses to start in production when the signing key or allowed origins are missing or unsafe. The API adds security headers and disables API response caching. The frontend `NEXT_PUBLIC_API_URL` must be the public HTTPS backend URL at build time.
+Set `APP_ENV=production`, a private random `SECRET_KEY` of at least 32 characters, `SUPABASE_DATABASE_URL`, `FRONTEND_ORIGINS` to the exact HTTPS frontend origin(s), and private `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` backend environment values. Set `NEXT_PUBLIC_API_URL` in the frontend build environment. The admin password must be 12–128 characters. Player accounts and station records live in the configured database.
 
 Password registration requires at least 12 characters. Password hashes are versioned PBKDF2-SHA256 with unique salts; existing legacy hashes remain verifiable. Use a TLS-terminating reverse proxy or managed platform, and configure request-rate limits there for login and registration. Never expose the development secret or SQLite database file to the internet.
 
@@ -145,22 +135,12 @@ Password registration requires at least 12 characters. Password hashes are versi
 The root `render.yaml` defines a **free preview**, not production hosting. Render currently spins down free web services after 15 minutes without traffic, and a wake-up can take about a minute. Its free Postgres database expires after 30 days and is deleted after the grace period if not upgraded. Free service files are ephemeral, so player photos may disappear on restarts, deploys, and idle spin-downs. Do not use this setup for real player data or tournaments.
 
 1. Push this folder to a GitHub repository. The root `.gitignore` excludes local environment files, the SQLite database and its sidecar files, uploads, virtual environments, and build output.
-2. In Vercel, import the repository, set **Root Directory** to `frontend`, and deploy. Add `NEXT_PUBLIC_API_URL` as a Production environment variable once the Render API URL is known. Redeploy after changing it; Next.js embeds this value during the build.
-3. In Render, create a Blueprint from the same repository and select the root `render.yaml`. When prompted for `FRONTEND_ORIGINS`, enter the exact Vercel HTTPS origin, with no path or trailing slash (for example, `https://your-project.vercel.app`). The API and database use Render's default region.
+2. In Vercel, import the repository, set **Root Directory** to `frontend`, and configure `NEXT_PUBLIC_API_URL` as a Production environment variable. Redeploy after changing it; Next.js embeds the value during the build.
+3. In Render, create a Blueprint from the same repository and select the root `render.yaml`. Set `FRONTEND_ORIGINS` to the exact Vercel HTTPS origin (no path or trailing slash), add the Supabase Postgres connection string as `SUPABASE_DATABASE_URL`, and set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for the owner login. The existing Render database resource remains available until you have verified a Supabase migration and switched the service.
    The backend's `backend/.python-version` pins Render to Python 3.13 for the currently pinned Pydantic dependencies.
-4. Copy the Render API service's HTTPS URL into Vercel's `NEXT_PUBLIC_API_URL`, save it for Production, and redeploy. Verify `https://<render-api-host>/api/health` returns HTTP 200 and test registration/sign-in from the Vercel site.
-5. To provision the production administrator, temporarily allowlist your current IP in the Render Postgres network settings, then run `.\.venv\Scripts\python.exe -m app.provision_render_admin` from PowerShell in `backend`. The tool securely prompts for the Render external PostgreSQL URL and new administrator password, verifies the URL targets Render PostgreSQL, and requires explicit confirmation. Never paste either secret into chat or commit it. Remove the external IP allowlist entry when done. The Render URL is automatically adapted to the installed psycopg 3 driver.
+4. Copy the Render API service's HTTPS URL into Vercel's `NEXT_PUBLIC_API_URL`, save it for Production, and redeploy. Verify `https://<render-api-host>/api/health` returns HTTP 200, then test player registration/sign-in and the owner email/password admin sign-in.
 
-### Recover a lost administrator password
-
-This reset changes only the password of an existing administrator. It will not create an account, promote a player, or change the administrator email.
-
-1. Temporarily allowlist your current IP in the Render Postgres network settings.
-2. From PowerShell in `backend`, run `.\.venv\Scripts\python.exe -m app.reset_admin_password`.
-3. Enter the Render **external** PostgreSQL URL at the hidden prompt, then enter the existing administrator email and a new password twice. The script requires the `RESET` confirmation and refuses non-Render URLs, SQLite, and non-admin accounts.
-4. Remove the external IP allowlist entry and sign in using the new password.
-
-The database URL and password are entered interactively and are not written to a file or printed. Never send either value in chat.
+Change the administrator email or password by updating the backend environment secrets and restarting or redeploying the API. There is no public administrator registration flow.
 
 Set `OPENAI_API_KEY` only in Render's backend environment if AI fixture seeding is required. The free Render service may be suspended for unusually high outbound traffic, including external API usage. Never put this key in a Vercel `NEXT_PUBLIC_*` variable.
 
