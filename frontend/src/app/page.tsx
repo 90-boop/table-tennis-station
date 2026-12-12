@@ -60,6 +60,8 @@ export default function Home() {
   const [authMode,setAuthMode] = useState<"login"|"register">("login");
   const [authRole,setAuthRole] = useState<"player"|"admin">("player");
   const [authOpen,setAuthOpen] = useState(false);
+  const [authBusy,setAuthBusy] = useState(false);
+  const [mobileMenuOpen,setMobileMenuOpen] = useState(false);
   const [authMessage,setAuthMessage] = useState("");
   const [rememberMe,setRememberMe] = useState(true);
   const [showPassword,setShowPassword] = useState(false);
@@ -163,9 +165,19 @@ export default function Home() {
     const t=localStorage.getItem("tts_token")||sessionStorage.getItem("tts_token");
     const u=localStorage.getItem("tts_user")||sessionStorage.getItem("tts_user");
     if(t&&u){setToken(t);setUser(JSON.parse(u));}
-    else if(window.matchMedia("(max-width: 760px)").matches){setAuthOpen(true);}
     setAuthReady(true);
   },[]);
+  useEffect(()=>{
+    if(!mobileMenuOpen) return;
+    const previousOverflow=document.body.style.overflow;
+    const closeOnEscape=(event:KeyboardEvent)=>{if(event.key==="Escape")setMobileMenuOpen(false)};
+    document.body.style.overflow="hidden";
+    window.addEventListener("keydown",closeOnEscape);
+    return ()=>{
+      document.body.style.overflow=previousOverflow;
+      window.removeEventListener("keydown",closeOnEscape);
+    };
+  },[mobileMenuOpen]);
   useEffect(()=>{if(authReady)void loadAll(token)},[authReady,token]);
   useEffect(()=>{
     const saved=localStorage.getItem("tts_locale");
@@ -317,15 +329,16 @@ export default function Home() {
     setAuthRole("player");setAuthMode(authMode==="register"?"login":"register");setAuthMessage("");setPassword("");setShowPassword(false);
   }
   async function submitAuth(e:React.FormEvent) {
-    e.preventDefault();setNotice("");setAuthMessage("");
+    e.preventDefault();if(authBusy)return;setNotice("");setAuthMessage("");
     if(!apiConfigured){setAuthMessage("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
+    setAuthBusy(true);
     try{
       const path=authRole==="admin"?"admin/login":authMode==="register"?"register":"login";
       const normalizedEmail=email.trim().toLowerCase();
       const payload=authMode==="register"?{full_name:name,email:normalizedEmail,password,accept_terms:terms,...profile,date_of_birth:profile.date_of_birth||null}:{email:normalizedEmail,password};
       const r=await fetch(`${API}/api/auth/${path}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const data=await r.json();
-      if(!r.ok)throw new Error(data.detail||"Unable to continue.");
+      if(!r.ok)throw new Error(typeof data.detail==="string"?data.detail:"Unable to continue.");
       if(authMode==="register"){setAuthMessage("Registration complete. Please sign in with Player Login.");setAuthMode("login");setAuthRole("player");setPassword("");return;}
       if(data.user.role!==authRole) throw new Error("This account type is not authorized.");
       const activeStorage=rememberMe?localStorage:sessionStorage;
@@ -334,12 +347,12 @@ export default function Home() {
       activeStorage.setItem("tts_token",data.access_token);activeStorage.setItem("tts_user",JSON.stringify(data.user));
       setToken(data.access_token);setUser(data.user);setAuthOpen(false);setNotice(`Welcome, ${data.user.full_name}.`);
     }catch(err:any){setAuthMessage(err instanceof Error?err.message:"Unable to continue.")}
+    finally{setAuthBusy(false)}
   }
   function logout(){
     localStorage.removeItem("tts_token");localStorage.removeItem("tts_user");sessionStorage.removeItem("tts_token");sessionStorage.removeItem("tts_user");
     setToken("");setUser(null);setSection("Overview");
-    if(window.matchMedia("(max-width: 760px)").matches){openAuth();setAuthMessage("You have signed out.");}
-    else setNotice("You have signed out.");
+    setAuthOpen(false);setNotice("You have signed out.");
   }
   async function post(path:string,body:object,success:string){
     if(!apiConfigured){setNotice("Backend URL is not configured for this deployment.");return false;}
@@ -519,18 +532,20 @@ export default function Home() {
   ]:[];
   return (
     <main className={`app-shell ${user?.role==="admin"?"admin-theme":"player-theme"}`}>
-    <aside className="sidebar">
-      <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div></div>
+    <aside className={`sidebar ${mobileMenuOpen?"mobile-open":""}`}>
+      <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div><button className="mobile-sidebar-close" type="button" aria-label="Close menu" onClick={()=>setMobileMenuOpen(false)}>×</button></div>
       <div className="side-label">WORKSPACE</div>
-      <nav className="sidebar-nav" aria-label="Workspace navigation">
-        {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>setSection(n)}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
-        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>setSection("Manage")}><span>⚙</span>Manage Station</button><button className={`nav-item ${section==="Account Security"?"active":""}`} onClick={()=>setSection("Account Security")}><span>◈</span>Account Security</button></>}
+      <nav className="sidebar-nav" id="station-navigation" aria-label="Workspace navigation">
+        {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>{setSection(n);setMobileMenuOpen(false)}}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
+        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>{setSection("Manage");setMobileMenuOpen(false)}}><span>⚙</span>Manage Station</button><button className={`nav-item ${section==="Account Security"?"active":""}`} onClick={()=>{setSection("Account Security");setMobileMenuOpen(false)}}><span>◈</span>Account Security</button></>}
       </nav>
       <div className="sidebar-bottom">{backendHealth?.status==="ok"&&<div className="status-dot"/>}{backendHealth?.status==="ok"?"Station API connected":apiError?"Station API unavailable":"Checking station API"}<small>{backendHealth?`${backendHealth.database.toUpperCase()} · API v${backendHealth.version}`:"Service status"}</small></div>
     </aside>
+    {mobileMenuOpen&&<button className="mobile-menu-backdrop" type="button" aria-label="Close navigation menu" onClick={()=>setMobileMenuOpen(false)}/>}
     <section className="main-area">
       <header className="topbar">
-        <div><div className="eyebrow">ONE TABLE. ONE COMMUNITY.</div><h1>{section}</h1></div>
+        <button className="mobile-menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded={mobileMenuOpen} aria-controls="station-navigation" onClick={()=>setMobileMenuOpen(true)}><span aria-hidden="true">☰</span><span>Menu</span></button>
+        <div className="topbar-heading"><div className="eyebrow">ONE TABLE. ONE COMMUNITY.</div><h1>{section}</h1></div>
         <div className="top-actions">
           <select className="outline-btn" aria-label="Regional date and number format" value={locale} onChange={e=>setLocale(e.target.value)}>
             {REGIONAL_FORMATS.map(option=><option value={option.value} key={option.value}>{option.label}</option>)}
@@ -853,7 +868,7 @@ export default function Home() {
             <button type="button" className="forgot-password" onClick={()=>setAuthMessage(authRole==="admin"?"Update ADMIN_EMAIL and ADMIN_PASSWORD in the API environment, then restart or redeploy the API.":"Password recovery is not available in-app yet. Please contact the station administrator.")}>Forgot password?</button>
           </div>}
           {authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms & Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}
-          <button className="pink-btn full" disabled={authMode==="register"&&!terms}>{authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button>
+          <button className="pink-btn full" disabled={authBusy||(authMode==="register"&&!terms)}>{authBusy?"Signing in...":authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button>
         </form>
         {authRole==="player"&&<div className="switch-auth"><span>{authMode==="register"?"Already have an account?":"Don't have an account?"}</span><button type="button" onClick={togglePlayerAuthMode}>{authMode==="register"?"Sign in":"Sign up"}</button></div>}
         <p className="tiny-note">Player registration never grants administrator access. Admin credentials are configured only in the API environment.</p>

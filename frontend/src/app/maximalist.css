@@ -126,6 +126,169 @@ body { background: #100d1b; }
 .legal-page p strong { color:#ffbe81; }
 @media(prefers-reduced-motion:reduce) { .admin-login-ball,.feature-masthead-mark { transform:none; } .feature-masthead,.feature-tile,.feature-tile::before { animation:none; transition:none; } .watch-play { box-shadow:none; } }
 
+/* Mobile-first navigation and touch targets. */
+.mobile-menu-toggle,.mobile-sidebar-close,.mobile-menu-backdrop { display:none; }
+.topbar-heading { min-width:0; }
+.nav-item:focus-visible,.mobile-menu-toggle:focus-visible,.mobile-sidebar-close:focus-visible,
+.primary-btn:focus-visible,.pink-btn:focus-visible,.outline-btn:focus-visible {
+  outline:3px solid #ffd36d;
+  outline-offset:3px;
+}
+
+@media(max-width:760px) {
+  .app-shell { display:block; min-height:100dvh; padding-bottom:env(safe-area-inset-bottom); }
+  .main-area { width:100%; min-width:0; }
+  .sidebar {
+    position:fixed;
+    inset:0 auto 0 0;
+    z-index:61;
+    width:min(86vw,340px);
+    height:100dvh;
+    padding:calc(env(safe-area-inset-top) + 18px) 14px calc(env(safe-area-inset-bottom) + 14px);
+    overflow-y:auto;
+    border-right:1px solid #f5bfd14a;
+    border-bottom:0;
+    box-shadow:18px 0 55px #000b;
+    transform:translateX(-105%);
+    visibility:hidden;
+    pointer-events:none;
+    transition:transform .24s ease,visibility .24s ease;
+  }
+  .sidebar.mobile-open { transform:translateX(0); visibility:visible; pointer-events:auto; }
+  .sidebar .brand { justify-content:flex-start; gap:11px; padding:0 2px 22px; }
+  .sidebar .brand img { width:46px; height:46px; }
+  .mobile-sidebar-close {
+    display:grid;
+    width:44px;
+    height:44px;
+    flex:0 0 44px;
+    place-items:center;
+    margin-left:auto;
+    border:1px solid #f5bfd144;
+    border-radius:14px;
+    background:#ffffff0b;
+    color:#fff;
+    font-size:24px;
+  }
+  .sidebar .side-label { margin:16px 10px 8px; }
+  .sidebar-nav {
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:4px;
+    overflow:visible;
+    padding:0 0 10px;
+  }
+  .sidebar-nav .nav-item {
+    width:100%;
+    min-height:48px;
+    flex:0 0 auto;
+    justify-content:flex-start;
+    gap:12px;
+    margin:0;
+    padding:11px 13px;
+    border-radius:14px;
+    font-size:14px;
+    white-space:normal;
+  }
+  .sidebar-nav .nav-item span { width:22px; flex:0 0 22px; font-size:18px; }
+  .sidebar-bottom { margin-top:auto; padding:18px 10px 4px; font-size:12px; }
+  .sidebar-bottom small { margin-top:4px; font-size:11px; }
+  .mobile-menu-backdrop {
+    position:fixed;
+    inset:0;
+    z-index:60;
+    display:block;
+    width:100%;
+    height:100%;
+    border:0;
+    border-radius:0;
+    background:#030308b8;
+    backdrop-filter:blur(3px);
+  }
+  .topbar {
+    position:sticky;
+    top:0;
+    z-index:20;
+    display:grid;
+    grid-template-columns:48px minmax(0,1fr);
+    align-items:center;
+    gap:8px 11px;
+    min-height:0;
+    height:auto;
+    padding:calc(env(safe-area-inset-top) + 10px) 14px 12px;
+  }
+  .mobile-menu-toggle {
+    display:flex;
+    width:48px;
+    min-height:46px;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    padding:6px;
+    border:1px solid #f5bfd14a;
+    border-radius:14px;
+    background:#ffffff09;
+    color:#fff;
+    font-size:11px;
+    font-weight:800;
+  }
+  .mobile-menu-toggle span:first-child { font-size:17px; line-height:1; }
+  .topbar-heading { width:auto; min-width:0; }
+  .topbar-heading .eyebrow { display:none; }
+  .topbar h1 { margin:0; overflow:hidden; font-size:20px; text-overflow:ellipsis; white-space:nowrap; }
+  .top-actions {
+    grid-column:1/-1;
+    display:grid;
+    width:100%;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  .top-actions > select { grid-column:1/-1; width:100%; min-height:42px; }
+  .top-actions .outline-btn,.top-actions .primary-btn { min-height:46px; font-size:13px; }
+  .user-pill { overflow:hidden; }
+  .user-pill b { max-width:calc(100vw - 190px); }
+  .content { padding:16px 14px calc(32px + env(safe-area-inset-bottom)); }
+  .hero { gap:4px; padding:22px 18px; }
+  .hero-mark { height:100px; }
+  .hero-mark img { width:150px; height:150px; }
+  .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .stat-card { min-height:76px; align-items:center; }
+  .stat-card small { font-size:11px; }
+  .live-strip { align-items:flex-start; flex-wrap:wrap; gap:10px; line-height:1.5; }
+  .live-strip > span:nth-of-type(2) { flex:1 0 100%; order:3; }
+  .live-strip strong { margin-left:auto; }
+  .panel,.form-panel { border-radius:16px; }
+  .auth-modal { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top) + 54px); }
+  .modal-brand { gap:8px; margin-bottom:14px; }
+  .auth-logo-stage { width:104px; height:104px; }
+  .auth-role-switch { position:sticky; top:0; z-index:1; background:#0b0b0ddd; padding:3px; border-radius:15px; }
+  .auth-modal .close { background:#171316; border:1px solid #f5bfd14a; }
+  .admin-login-page { min-height:100dvh; padding:calc(env(safe-area-inset-top) + 54px) 14px calc(env(safe-area-inset-bottom) + 20px); }
+  .admin-login-card { width:min(100%,480px); margin:0 auto; }
+  .admin-login-copy { padding:25px 18px; }
+  .admin-login-form .field input { min-height:52px; font-size:16px; }
+  .admin-login-submit { width:100%; min-height:52px; }
+}
+
+@media(max-width:380px) {
+  .mobile-menu-toggle { width:44px; }
+  .topbar { grid-template-columns:44px minmax(0,1fr); gap:8px; padding-right:11px; padding-left:11px; }
+  .stat-card { padding:11px 8px; }
+  .stat-card > span { width:32px; height:32px; flex-basis:32px; }
+  .auth-modal { padding-left:0; padding-right:0; }
+}
+
+@media(max-width:760px) and (max-height:700px) {
+  .auth-logo-stage { width:78px; height:78px; }
+  .modal-brand { flex-direction:row; justify-content:center; margin-bottom:12px; }
+  .auth-modal { padding-top:calc(env(safe-area-inset-top) + 50px); }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .sidebar { transition:none; }
+}
+
 /* Black-first station palette with pink reserved for key accents. */
 :root { --bg:#080809; --surface:#111113; --surface2:#19191c; --ink:#f8f5f6; --muted:#bdb5ba; --line:#303034; --accent:#ee8fb3; --accent2:#f5bfd1; --nav:#080809; --nav2:#121214; --gold:#f5bfd1; --shadow:0 22px 60px #000b; }
 body { background:#080809; color:#f8f5f6; }
