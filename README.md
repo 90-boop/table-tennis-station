@@ -16,7 +16,7 @@ A local-development MVP for Table Tennis Station. This release keeps the supplie
 - Password hashing and signed login tokens.
 - Regional date and number formatting for English (US/UK), Bengali, Spanish, French, and Japanese.
 - Database-aware `/api/health` readiness check and visible frontend API connection errors.
-- Motion-enhanced interface, with reduced-motion accessibility support and sponsor opportunity categories.
+- Responsive player and administrator interface, with keyboard support and reduced-motion accessibility.
 - Alembic-managed database schema, durable SQLite settings, and production configuration checks.
 
 ## V4 fixes
@@ -101,7 +101,7 @@ To use the same preview data as the Vercel app from the local frontend, set `fro
 
 Set the backend's `FRONTEND_ORIGINS` to a comma-separated list of the exact frontend origins allowed to call the API, such as `https://station.example.com`. The API health endpoint returns HTTP 200 after `SELECT 1` succeeds against the configured database and HTTP 503 when the database is unavailable.
 
-The regional selector changes date and number formatting only. The interface text remains English; translations and a language switch are not included yet. The interface includes animated entrances, hover feedback, and a sponsor-category panel near the footer; operating-system reduced-motion preferences are respected.
+The regional selector changes date and number formatting only. The interface text remains English; translations are not included. The app uses system fonts and local visuals so the main experience does not depend on third-party image, video, or font hosts. Reduced-motion preferences are respected.
 
 ## Player photos, performance notes, and tournament fixtures
 
@@ -125,6 +125,8 @@ Keep the key only on the backend; never place it in a `NEXT_PUBLIC_*` setting or
 For local use, SQLite is stored at `backend/tabletennis.db`. The application can use a Supabase-hosted Postgres database by setting the private backend `SUPABASE_DATABASE_URL` to the connection string copied from the Supabase project's Connect dialog. This setting takes precedence over `DATABASE_URL`; keep it on the backend, never in a `NEXT_PUBLIC_*` frontend value. Run Alembic migrations against a new Supabase project before starting the API. Existing SQLite rows are not moved automatically; export and verify them before changing the active database. The Live Arena refreshes station scores every three seconds; it does not yet use Supabase WebSocket subscriptions.
 
 ## Production configuration
+
+Before opening this preview to players or selling it, complete the [production launch checklist](PRODUCTION_LAUNCH.md).
 
 Set `APP_ENV=production`, a private random `SECRET_KEY` of at least 32 characters, `SUPABASE_DATABASE_URL`, `FRONTEND_ORIGINS` to the exact HTTPS frontend origin(s), and private `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` backend environment values. Set `NEXT_PUBLIC_API_URL` in the frontend build environment. The admin password must be 12–128 characters. Player accounts and station records live in the configured database.
 

@@ -36,8 +36,14 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 API_VERSION = "4.0.1"
 
-app = FastAPI(title="Table Tennis Station API", version=API_VERSION,
-              description="Local-first table tennis club and tournament management API.")
+app = FastAPI(
+    title="Table Tennis Station API",
+    version=API_VERSION,
+    description="Table Tennis Station club and tournament management API.",
+    docs_url=None if APP_ENV == "production" else "/docs",
+    redoc_url=None if APP_ENV == "production" else "/redoc",
+    openapi_url=None if APP_ENV == "production" else "/openapi.json",
+)
 
 def frontend_origins() -> list[str]:
     configured = os.getenv("FRONTEND_ORIGINS", os.getenv("FRONTEND_ORIGIN", "")).strip()

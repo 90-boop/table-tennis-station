@@ -239,7 +239,7 @@ button:active {
 
 .sponsor-card h3 {
   margin: 16px 0 7px;
-  font-family: Manrope, sans-serif;
+  font-family: "Aptos Display","Segoe UI",system-ui, sans-serif;
 }
 
 .sponsor-card p {

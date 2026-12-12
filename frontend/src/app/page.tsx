@@ -39,18 +39,18 @@ type SkillRatingDraft = {serve:string;forehand:string;backhand:string;footwork:s
 type FixtureRow = {id:number;round_number:number;match_number:number;player_a:string;player_b:string;status:string;score_a:number|null;score_b:number|null;winner:string};
 type TournamentFixtures = {tournament_id:number;fixture_format:string;seed_order:{seed:number;player_id:number;player_name:string}[];fixtures:FixtureRow[];can_regenerate:boolean;seeding_engine:string};
 class SessionExpiredError extends Error {}
-const FEATURE_SCENES:Record<string,{kicker:string;headline:string;copy:string;image:string;alt:string}>={
-  Players:{kicker:"THE PEOPLE BEHIND EVERY POINT",headline:"A place for every player.",copy:"Find your community, follow progress, and celebrate the work behind every match.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis player preparing to play in an indoor club"},
-  Tournaments:{kicker:"FROM FIRST ROUND TO FINAL",headline:"Competition, with a home.",copy:"Discover events, check the draw, and take your next step to the table.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Player ready to return a shot at a table tennis table"},
-  "Live Arena":{kicker:"COURT-SIDE, AS IT HAPPENS",headline:"Every rally has a story.",copy:"Follow station scores and watch official international table tennis coverage.",image:"https://images.unsplash.com/photo-1518928286447-dc161b7cd6fb?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis match and player ready at the table"},
-  Calendar:{kicker:"MAKE TIME FOR THE GAME",headline:"The next match starts here.",copy:"See confirmed station events, training dates, and tournament days.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis player at practice"},
-  Rankings:{kicker:"BUILT POINT BY POINT",headline:"Progress you can follow.",copy:"Explore the station standings generated from recorded match results.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Player concentrating before a table tennis rally"},
-  Matches:{kicker:"THE GAME, RECORDED",headline:"One match at a time.",copy:"Review the scores and results entered into the station.",image:"https://images.unsplash.com/photo-1518928286447-dc161b7cd6fb?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis match in progress"},
-  Performance:{kicker:"TRAIN WITH PURPOSE",headline:"Turn practice into progress.",copy:"Review match trends, skill ratings, and your own development notes.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Player working on table tennis practice"},
-  Insights:{kicker:"SEE THE GAME DIFFERENTLY",headline:"Patterns tell a story.",copy:"Explore comparisons based only on the results saved in your station.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis athlete focused on the next point"},
-  Manage:{kicker:"STATION CONTROL",headline:"The details behind match day.",copy:"Manage event information and the station's demonstration ranking rule.",image:"https://images.unsplash.com/photo-1518928286447-dc161b7cd6fb?auto=format&fit=crop&w=1800&q=85",alt:"Table tennis facilities ready for a match"},
-  "Account Security":{kicker:"OWNER ACCESS",headline:"Keep your station protected.",copy:"Administrator access is controlled by private API credentials.",image:"https://images.unsplash.com/photo-1659303388076-de1535159d6c?auto=format&fit=crop&w=1800&q=85",alt:"Focused athlete in an indoor table tennis hall"},
-  "Player Settings":{kicker:"YOUR PLAYER PROFILE",headline:"Make your station profile yours.",copy:"Manage your personal details and private player photo.",image:"https://images.unsplash.com/photo-1659303388053-6078a001ea21?auto=format&fit=crop&w=1800&q=85",alt:"Player at a table tennis club"}
+const FEATURE_SCENES:Record<string,{kicker:string;headline:string;copy:string}>={
+  Players:{kicker:"PLAYERS",headline:"Find your people.",copy:"Browse player profiles from your club and community."},
+  Tournaments:{kicker:"TOURNAMENTS",headline:"Find your next event.",copy:"See upcoming competitions, venues, and registration details."},
+  "Live Arena":{kicker:"LIVE SCORES",headline:"Follow the match.",copy:"See live scores and recent results from your station."},
+  Calendar:{kicker:"CALENDAR",headline:"Plan your season.",copy:"Keep club dates and competitions together."},
+  Rankings:{kicker:"RANKINGS",headline:"See where you stand.",copy:"View standings calculated from recorded match results."},
+  Matches:{kicker:"MATCH RESULTS",headline:"Every score in one place.",copy:"Review scheduled, live, and completed matches."},
+  Performance:{kicker:"PLAYER PROGRESS",headline:"Track your progress.",copy:"Review match results, skill ratings, and your practice notes."},
+  Insights:{kicker:"STATION INSIGHTS",headline:"Understand the season.",copy:"Compare standings and activity using saved station results."},
+  Manage:{kicker:"STATION SETTINGS",headline:"Keep the club organised.",copy:"Manage competitions and station settings."},
+  "Account Security":{kicker:"ACCOUNT SECURITY",headline:"Protect your account.",copy:"Administrator access is managed through private API settings."},
+  "Player Settings":{kicker:"YOUR PROFILE",headline:"Your profile, your details.",copy:"Update your player information and profile photo."}
 };
 
 export default function Home() {
@@ -104,7 +104,6 @@ export default function Home() {
   const [authReady,setAuthReady] = useState(false);
   const [locale,setLocale] = useState("en-US");
   const [localeReady,setLocaleReady] = useState(false);
-  const [internationalVideoMode,setInternationalVideoMode] = useState<"live"|"featured"|null>(null);
 
   const headers = useMemo<Record<string,string>>(
     ()=>{
@@ -163,9 +162,19 @@ export default function Home() {
     }
   }
   useEffect(()=>{
-    const t=localStorage.getItem("tts_token")||sessionStorage.getItem("tts_token");
-    const u=localStorage.getItem("tts_user")||sessionStorage.getItem("tts_user");
-    if(t&&u){setToken(t);setUser(JSON.parse(u));}
+    try{
+      const t=localStorage.getItem("tts_token")||sessionStorage.getItem("tts_token");
+      const u=localStorage.getItem("tts_user")||sessionStorage.getItem("tts_user");
+      if(t&&u){
+        const savedUser=JSON.parse(u);
+        if(savedUser&&typeof savedUser.full_name==="string"&&["player","admin"].includes(savedUser.role)){
+          setToken(t);setUser(savedUser);
+        }else throw new Error("Invalid saved session");
+      }
+    }catch{
+      try{localStorage.removeItem("tts_token");localStorage.removeItem("tts_user");}catch{}
+      try{sessionStorage.removeItem("tts_token");sessionStorage.removeItem("tts_user");}catch{}
+    }
     setAuthReady(true);
   },[]);
   useEffect(()=>{
@@ -179,6 +188,25 @@ export default function Home() {
       window.removeEventListener("keydown",closeOnEscape);
     };
   },[mobileMenuOpen]);
+  useEffect(()=>{
+    if(!authOpen)return;
+    const dialog=document.querySelector<HTMLElement>(".auth-modal");
+    const previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    const previousOverflow=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const focusable=()=>dialog?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),a[href]')||[];
+    focusable()[0]?.focus();
+    const handleKeys=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){setAuthOpen(false);return;}
+      if(event.key!=="Tab"||!dialog)return;
+      const items=focusable();
+      if(!items.length)return;
+      if(event.shiftKey&&document.activeElement===items[0]){event.preventDefault();items[items.length-1].focus();}
+      else if(!event.shiftKey&&document.activeElement===items[items.length-1]){event.preventDefault();items[0].focus();}
+    };
+    document.addEventListener("keydown",handleKeys);
+    return ()=>{document.removeEventListener("keydown",handleKeys);document.body.style.overflow=previousOverflow;previousFocus?.focus();};
+  },[authOpen]);
   useEffect(()=>{if(authReady)void loadAll(token)},[authReady,token]);
   useEffect(()=>{
     const saved=localStorage.getItem("tts_locale");
@@ -550,7 +578,7 @@ export default function Home() {
     <section className="main-area">
       <header className="topbar">
         <button className="mobile-menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded={mobileMenuOpen} aria-controls="station-navigation" onClick={()=>setMobileMenuOpen(true)}><span aria-hidden="true">☰</span><span>Menu</span></button>
-        <div className="topbar-heading"><div className="eyebrow">ONE TABLE. ONE COMMUNITY.</div><h1>{section}</h1></div>
+        <div className="topbar-heading"><h1>{section}</h1></div>
         <div className="top-actions">
           <select className="outline-btn" aria-label="Regional date and number format" value={locale} onChange={e=>setLocale(e.target.value)}>
             {REGIONAL_FORMATS.map(option=><option value={option.value} key={option.value}>{option.label}</option>)}
@@ -560,17 +588,11 @@ export default function Home() {
       </header>
       {notice&&<div className="notice" onClick={()=>setNotice("")}>{notice}<button>×</button></div>}
       {apiError&&<div className="notice" role="alert"><span>{apiError}</span><button onClick={()=>loadAll(token)}>Retry</button></div>}
-      {section!=="Overview"&&FEATURE_SCENES[section]&&<div className="feature-masthead" role="img" aria-label={`${FEATURE_SCENES[section].alt}. ${FEATURE_SCENES[section].headline} ${FEATURE_SCENES[section].copy}`} style={{backgroundImage:`linear-gradient(90deg,#060607f5 0%,#060607dd 42%,#06060778 74%,#06060755 100%),url("${FEATURE_SCENES[section].image}")`}}><div className="feature-masthead-copy"><span className="kicker">{FEATURE_SCENES[section].kicker}</span><h2>{FEATURE_SCENES[section].headline}</h2><p>{FEATURE_SCENES[section].copy}</p></div><span className="feature-masthead-mark" aria-hidden="true">T<span>TS</span></span></div>}
+      {section!=="Overview"&&FEATURE_SCENES[section]&&<div className="feature-masthead"><div className="feature-masthead-copy"><span className="kicker">{FEATURE_SCENES[section].kicker}</span><h2>{FEATURE_SCENES[section].headline}</h2><p>{FEATURE_SCENES[section].copy}</p></div><div className="feature-masthead-mark" aria-hidden="true"><NavIcon name={section}/></div></div>}
       {section==="Overview"&&<div className="content">
-        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Good games<br/><em>start here.</em></h2><p>Meet local players, find upcoming tournaments, and keep your match history in one place.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>openAuth("register")}>Create your player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Browse tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
-        <div className="feature-tiles" aria-label="Explore the station">
-          <button className="feature-tile tile-players" onClick={()=>setSection("Players")}><span>COMMUNITY / 01</span><b>Meet the players</b><small>Find your people</small><i aria-hidden="true">↗</i></button>
-          <button className="feature-tile tile-events" onClick={()=>setSection("Tournaments")}><span>COMPETE / 02</span><b>Chase the next point</b><small>Find your tournament</small><i aria-hidden="true">↗</i></button>
-          <button className="feature-tile tile-matches" onClick={()=>setSection("Matches")}><span>MATCH DAY / 03</span><b>Every score matters</b><small>Follow the results</small><i aria-hidden="true">↗</i></button>
-        </div>
-        <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon="♟"/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon="🏆"/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon="▦"/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon="◎"/></div>
-        <div className="live-strip" onClick={()=>setSection("Live Arena")} role="button" tabIndex={0}><span className="live-pulse"></span><b>LIVE TOURNAMENT ARENA</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} match(es) currently live` : "No live matches at the moment"}</span><strong>Open arena ↗</strong></div>
-        <InternationalWatch videoMode={internationalVideoMode} setVideoMode={setInternationalVideoMode}/>
+        <div className="hero"><div className="hero-copy"><span className="kicker">YOUR TABLE TENNIS CLUB</span><h2>{user?<>Welcome back,<br/><em>{user.full_name.split(" ")[0]}.</em></>:<>Your club.<br/><em>Every match.</em></>}</h2><p>Find players, join competitions, check scores, and keep club records together.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>user?setSection(user.role==="player"?"Performance":"Manage"):openAuth("register")}>{user?(user.role==="player"?"View my progress":"Manage station"):"Create a player account"}</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Browse tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><span className="hero-ball" aria-hidden="true"/><div className="orbit orbit-one"/></div></div>
+        <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon="Players"/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon="Tournaments"/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon="Calendar"/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon="Matches"/></div>
+        <button className="live-strip" type="button" onClick={()=>setSection("Live Arena")}><span className="live-pulse"></span><b>Live scores</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} live match${liveMatches.length===1?"":"es"} right now` : "No matches live right now"}</span><strong>View live scores</strong></button>
         <div className="section-heading"><div><span className="kicker">AT A GLANCE</span><h2>What's happening</h2></div><button className="text-btn" onClick={()=>setSection("Calendar")}>View calendar →</button></div>
         <div className="two-grid">
           <div className="panel">
@@ -579,7 +601,7 @@ export default function Home() {
             {!tournaments.length&&<Empty text="No tournaments have been added yet."/>}
           </div>
           <div className="panel">
-            <PanelTitle title="Top ranked players" subtitle="Based on the configured demo points rule"/>
+            <PanelTitle title="Top ranked players" subtitle="Calculated using the station points setting"/>
             {rankings.slice(0,5).map((r,i)=><div className="rank-row" key={r.player_name}><span className="rank-number">{formatNumber(i+1).padStart(2,"0")}</span><b>{r.player_name}</b><strong>{formatNumber(Number(r.points))} pts</strong></div>)}
             {!rankings.length&&<Empty text="Rankings appear after completed match results are entered."/>}
           </div>
@@ -644,7 +666,6 @@ export default function Home() {
       )}
       {section==="Live Arena"&&(
         <div className="content">
-          <InternationalWatch videoMode={internationalVideoMode} setVideoMode={setInternationalVideoMode}/>
           <div className="section-heading">
             <div>
               <span className="kicker">COURT-SIDE, AS IT HAPPENS</span>
@@ -710,10 +731,10 @@ export default function Home() {
           {performanceError&&<p className="warning-note" role="alert">{performanceError}</p>}
           {performance&&<>
             <div className="stats-grid">
-              <Stat label="Completed singles" value={formatNumber(performance.match_results.matches_played)} icon="◎"/>
-              <Stat label="Wins" value={formatNumber(performance.match_results.wins)} icon="↗"/>
-              <Stat label="Losses" value={formatNumber(performance.match_results.losses)} icon="↘"/>
-              <Stat label="Win rate (%)" value={`${formatNumber(performance.match_results.win_rate)}%`} icon="%"/>
+              <Stat label="Completed singles" value={formatNumber(performance.match_results.matches_played)} icon="Matches"/>
+              <Stat label="Wins" value={formatNumber(performance.match_results.wins)} icon="Rankings"/>
+              <Stat label="Losses" value={formatNumber(performance.match_results.losses)} icon="Rankings"/>
+              <Stat label="Win rate (%)" value={`${formatNumber(performance.match_results.win_rate)}%`} icon="Performance"/>
             </div>
             <div className="two-grid">
               <div className="panel chart-panel">
@@ -815,17 +836,8 @@ export default function Home() {
         <div className="panel"><PanelTitle title="Station performance" subtitle="Current database activity"/><div className="metric-list"><div><span>Registered players</span><b>{formatNumber(players.length)}</b></div><div><span>Completed matches</span><b>{formatNumber(completedMatches.length)}</b></div><div><span>Live matches</span><b>{formatNumber(liveMatches.length)}</b></div><div><span>Published tournaments</span><b>{formatNumber(tournaments.length)}</b></div></div><p className="muted">Comparisons are based only on data currently stored in this local database. No player statistics are invented.</p></div></div>
       </div>}
       {section==="Manage"&&admin&&<div className="content"><div className="section-heading"><div><span className="kicker">STATION CONTROL</span><h2>Administrator workspace</h2></div></div><div className="panel form-panel"><PanelTitle title="Ranking policy settings" subtitle="Set demo points per match win. This is not an official federation formula."/><div className="form-grid"><Field label="Points per win"><input type="number" min="0" max="1000" value={points} onChange={e=>setPoints(e.target.value)}/></Field><button className="primary-btn" onClick={saveRule}>Save ranking rule</button></div></div><div className="panel"><PanelTitle title="Administrator permissions" subtitle="The API checks the separately configured admin email and password."/><p className="muted">Player self-registration never grants administrator privileges. Keep the Render environment password private.</p></div></div>}
-      {section==="Overview"&&<section className="content sponsor-section" aria-labelledby="sponsor-title">
-        <div className="sponsor-heading">
-          <div><span className="kicker">GROW THE GAME</span><h2 id="sponsor-title">Sponsor categories</h2><p>Partner with Table Tennis Station to support players, competitions, and local table tennis.</p></div>
-        </div>
-        <div className="sponsor-grid">
-          <article className="sponsor-card"><span className="sponsor-category">✦ Premier</span><h3>Presenting Partner</h3><p>Support the station and connect your brand with the wider table tennis community.</p></article>
-          <article className="sponsor-card"><span className="sponsor-category">🏆 Tournament</span><h3>Competition Partner</h3><p>Help make tournaments, player development, and match-day experiences possible.</p></article>
-          <article className="sponsor-card"><span className="sponsor-category">♥ Community</span><h3>Community Partner</h3><p>Encourage access, participation, and a welcoming place for players at every level.</p></article>
-        </div>
-      </section>}
-      <footer className="footer"><span>© {new Intl.NumberFormat(locale,{useGrouping:false}).format(new Date().getFullYear())} Table Tennis Station</span><div><a href="/terms">Terms & Conditions</a><a href="/privacy">Privacy Policy</a>{API&&<a href={`${API}/docs`} target="_blank" rel="noreferrer">API docs ↗</a>}</div></footer>
+
+      <footer className="footer"><span>© {new Intl.NumberFormat(locale,{useGrouping:false}).format(new Date().getFullYear())} Table Tennis Station</span><div><a href="/terms">Terms & Conditions</a><a href="/privacy">Privacy Policy</a></div></footer>
     </section>
     {authOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}>
       <div className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -883,14 +895,8 @@ export default function Home() {
   );
 }
 
-function InternationalWatch({videoMode,setVideoMode}:{videoMode:"live"|"featured"|null;setVideoMode:(mode:"live"|"featured"|null)=>void}) {
-  return <section className="international-watch" aria-labelledby="international-watch-title">
-    <div className="watch-copy"><span className="kicker">THE WORLD'S BIGGEST STAGE</span><h2 id="international-watch-title">Feel the pace<br/><em>of the rally.</em></h2><p>Play a current WTT live stream when one is broadcasting, or watch a featured international match.</p><div className="watch-links"><a href="https://www.youtube.com/@WTTGlobal/streams" target="_blank" rel="noreferrer">WTT live streams ↗</a><a href="https://www.youtube.com/@ITTFWorld/streams" target="_blank" rel="noreferrer">ITTF live streams ↗</a></div><small>Streams depend on event timing, broadcast rights, and your location.</small></div>
-    <div className="watch-screen"><div className="watch-screen-top"><span><i/> {videoMode==="live"?"WORLD TABLE TENNIS · LIVE":"INTERNATIONAL MATCH"}</span><div><button className={videoMode==="live"?"selected":""} type="button" onClick={()=>setVideoMode("live")}>Watch live</button><button className={videoMode==="featured"?"selected":""} type="button" onClick={()=>setVideoMode("featured")}>Match replay</button></div></div>{videoMode?<iframe src={videoMode==="live"?"https://www.youtube-nocookie.com/embed/live_stream?channel=UC9ckyA_A3MfXUa0ttxMoIZw":"https://www.youtube-nocookie.com/embed/g3G2PdllD9M?rel=0"} title={videoMode==="live"?"World Table Tennis official live stream":"Official World Table Tennis international match broadcast"} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>:<button className="watch-poster" type="button" onClick={()=>setVideoMode("live")} aria-label="Load the official World Table Tennis live stream"><span className="watch-play">▶</span><span>WORLD TABLE TENNIS <b>LIVE STREAM</b></span></button>}<div className="watch-screen-caption">{videoMode==="live"?"Official WTT live channel · when no event is airing, choose Match replay or open the live channel.":"Official World Table Tennis broadcast · choose Watch live for an active stream."}</div></div>
-  </section>;
-}
 
-function Stat({label,value,icon}:{label:string;value:string|number;icon:string}){return <div className="stat-card"><span>{icon}</span><div><strong>{value}</strong><small>{label}</small></div></div>}
+function Stat({label,value,icon}:{label:string;value:string|number;icon:string}){return <div className="stat-card"><NavIcon name={icon}/><div><strong>{value}</strong><small>{label}</small></div></div>}
 function NavIcon({name}:{name:string}){
   const paths:Record<string,string>={
     Overview:"M3 10.8 12 3l9 7.8V21h-6v-6H9v6H3z",
