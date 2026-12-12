@@ -24,16 +24,17 @@ export default function AdminSignInClient() {
     setError("");
     try {
       const credentials = JSON.stringify({ email, password });
-      let response = await fetch(`${API}/api/auth/admin/login`, {
+      let response = await fetch(`${API}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: credentials,
         cache: "no-store",
       });
-      // Older Render deployments authenticate database-backed admins through
-      // the regular login route until the API service has been redeployed.
-      if (response.status === 404) {
-        response = await fetch(`${API}/api/auth/login`, {
+      // The current Render deployment authenticates database-backed admins
+      // through this route. Newer APIs return 403 for admin accounts here and
+      // use the dedicated environment-admin route instead.
+      if (response.status === 403 || response.status === 404) {
+        response = await fetch(`${API}/api/auth/admin/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: credentials,
