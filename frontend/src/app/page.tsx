@@ -647,14 +647,31 @@ export default function Home() {
       {apiError&&<div className="notice" role="alert"><span>{apiError}</span><button onClick={()=>loadAll(token)}>Retry</button></div>}
       {section!=="Overview"&&FEATURE_SCENES[section]&&<div className="feature-masthead"><div className="feature-masthead-copy"><span className="kicker">{FEATURE_SCENES[section].kicker}</span><h2>{FEATURE_SCENES[section].headline}</h2><p>{FEATURE_SCENES[section].copy}</p></div><div className="feature-masthead-mark" aria-hidden="true"><NavIcon name={section}/></div></div>}
       {section==="Overview"&&<div className="content">
-        <div className="hero"><div className="hero-copy"><span className="kicker">YOUR TABLE TENNIS CLUB</span><h2>{user?<>Welcome back,<br/><em>{user.full_name.split(" ")[0]}.</em></>:<>Your club.<br/><em>Every match.</em></>}</h2><p>Find players, join competitions, check scores, and keep club records together.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>user?setSection(user.role==="player"?"Performance":"Manage"):openAuth("register")}>{user?(user.role==="player"?"View my progress":"Manage station"):"Create a player account"}</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Browse tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><span className="hero-ball" aria-hidden="true"/><div className="orbit orbit-one"/></div></div>
-        <section className="club-photo-strip" aria-label="Table tennis at the club">
-          <figure className="club-photo-card"><Image src="/images/club-match.webp" alt="Two players rally across a table tennis table" width={760} height={520}/><figcaption><span>Match day</span><small>Every point has a story.</small></figcaption></figure>
-          <figure className="club-photo-card"><Image src="/images/serve-player.webp" alt="A player prepares a serve at a table tennis tournament" width={760} height={520}/><figcaption><span>Ready to serve</span><small>Find your next game.</small></figcaption></figure>
-          <figure className="club-photo-card"><Image src="/images/training-hanoi.webp" alt="A player practices a shot at an indoor table tennis club" width={760} height={520}/><figcaption><span>Practice together</span><small>Good games start here.</small></figcaption></figure>
+        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>{user?<>Welcome back,<br/><em>{user.full_name.split(" ")[0]}.</em></>:<>Every player has<br/><em>a place to rise.</em></>}</h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>user?setSection(user.role==="player"?"Performance":"Manage"):openAuth("register")}>{user?(user.role==="player"?"View my progress":"Manage station"):"Create player account ↗"}</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Browse tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><span className="hero-ball" aria-hidden="true"/><div className="orbit orbit-one"/></div></div>
+        <section className="feature-tiles" aria-label="Explore the station">
+          <button className="feature-tile tile-players" type="button" onClick={()=>setSection("Players")} style={{backgroundImage:"linear-gradient(0deg,#080809ee 0%,#08080955 62%,#08080920 100%),url('/images/training-hanoi.webp')"}}>
+            <span>COMMUNITY / 01</span><b>Meet the players</b><small>Find your people.</small><i aria-hidden="true">↗</i>
+          </button>
+          <button className="feature-tile tile-events" type="button" onClick={()=>setSection("Tournaments")} style={{backgroundImage:"linear-gradient(0deg,#080809ee 0%,#08080955 62%,#08080920 100%),url('/images/serve-player.webp')"}}>
+            <span>COMPETE / 02</span><b>Chase the next point</b><small>Find your tournament.</small><i aria-hidden="true">↗</i>
+          </button>
+          <button className="feature-tile tile-matches" type="button" onClick={()=>setSection("Matches")} style={{backgroundImage:"linear-gradient(0deg,#080809ee 0%,#08080955 62%,#08080920 100%),url('/images/club-match.webp')"}}>
+            <span>MATCH DAY / 03</span><b>Every score matters</b><small>Follow the results.</small><i aria-hidden="true">↗</i>
+          </button>
         </section>
         <div className="stats-grid"><Stat label="Registered players" value={formatNumber(players.length)} icon="Players"/><Stat label="Tournaments" value={formatNumber(tournaments.length)} icon="Tournaments"/><Stat label="Events next 12 months" value={formatNumber(events.length)} icon="Calendar"/><Stat label="Recorded matches" value={formatNumber(matches.length)} icon="Matches"/></div>
-        <button className="live-strip" type="button" onClick={()=>setSection("Live Arena")}><span className="live-pulse"></span><b>Live scores</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} live match${liveMatches.length===1?"":"es"} right now` : "No matches live right now"}</span><strong>View live scores</strong></button>
+        <button className="live-strip" type="button" onClick={()=>setSection("Live Arena")}><span className="live-pulse"></span><b>LIVE TOURNAMENT ARENA</b><span>{liveMatches.length ? `${formatNumber(liveMatches.length)} live match${liveMatches.length===1?"":"es"} right now` : "No live matches at the moment"}</span><strong>Open arena ↗</strong></button>
+        <section className="international-watch" aria-labelledby="watch-heading">
+          <div className="watch-copy"><span className="kicker">THE WORLD'S BIGGEST STAGE</span><h2 id="watch-heading">Feel the pace<br/><em>of the rally.</em></h2>
+            <p>Catch live coverage, match highlights and replays from international table tennis.</p>
+            <div className="watch-links"><a href="https://worldtabletennis.com/livevideo" target="_blank" rel="noreferrer">WTT live video ↗</a><a href="https://www.youtube.com/@WTTGlobal" target="_blank" rel="noreferrer">WTT on YouTube ↗</a></div>
+            <small>Official coverage availability depends on the event and your region.</small>
+          </div>
+          <div className="watch-screen"><div className="watch-screen-top"><span><i/>TABLE TENNIS HIGHLIGHTS</span><div><a href="https://worldtabletennis.com/livevideo" target="_blank" rel="noreferrer">Watch live</a><a href="https://www.youtube.com/@WTTGlobal" target="_blank" rel="noreferrer">Match replays</a></div></div>
+            <div className="watch-poster"><a className="watch-play" href="https://www.youtube.com/@WTTGlobal" target="_blank" rel="noreferrer" aria-label="Open World Table Tennis videos">▶</a><b>WORLD TABLE TENNIS<br/>LIVE &amp; REPLAYS</b></div>
+            <div className="watch-screen-caption">Official WTT channels open in a new tab.</div>
+          </div>
+        </section>
         <div className="section-heading"><div><span className="kicker">AT A GLANCE</span><h2>What's happening</h2></div><button className="text-btn" onClick={()=>setSection("Calendar")}>View calendar →</button></div>
         <div className="two-grid">
           <div className="panel">
