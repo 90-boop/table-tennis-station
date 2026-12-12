@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 
 const useDevApiProxy = process.env.NODE_ENV==="development"&&process.env.NEXT_PUBLIC_API_URL==="http://localhost:3000";
-const API = useDevApiProxy?"":(process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV==="development"?"http://127.0.0.1:8000":"")).replace(/\/+$/,"");
-const apiConfigured = Boolean(API)||useDevApiProxy;
+const isProduction = process.env.NODE_ENV==="production";
+const API = useDevApiProxy||isProduction?"":(process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/,"");
+const apiConfigured = Boolean(API)||useDevApiProxy||isProduction;
 const REGIONAL_FORMATS=[
   {value:"en-US",label:"English · US"},
   {value:"en-GB",label:"English · UK"},
@@ -189,7 +190,7 @@ export default function Home() {
       const request=new AbortController();
       controller=request;
       try{
-        if(!API) throw new Error("Backend URL is not configured for this deployment.");
+        if(!apiConfigured) throw new Error("Backend URL is not configured for this deployment.");
         const response=await fetch(`${API}/api/matches`,{cache:"no-store",signal:request.signal});
         if(!response.ok) throw new Error(`Live scores could not be loaded (HTTP ${response.status}).`);
         const data=await response.json();
@@ -238,7 +239,7 @@ export default function Home() {
       setPerformanceError("Sign in to view your player performance.");
       return ()=>{active=false};
     }
-    if(!API){
+    if(!apiConfigured){
       setPerformanceError("Backend URL is not configured for this deployment.");
       return ()=>{active=false};
     }
@@ -277,7 +278,7 @@ export default function Home() {
     setProfilePhotoUrl("");
     setProfilePhotoError("");
     if(!token||user?.role!=="player") return ()=>{active=false};
-    if(!API){
+    if(!apiConfigured){
       setProfilePhotoError("Backend URL is not configured for this deployment.");
       return ()=>{active=false};
     }
@@ -341,14 +342,14 @@ export default function Home() {
     else setNotice("You have signed out.");
   }
   async function post(path:string,body:object,success:string){
-    if(!API){setNotice("Backend URL is not configured for this deployment.");return false;}
+    if(!apiConfigured){setNotice("Backend URL is not configured for this deployment.");return false;}
     try{const r=await fetch(`${API}/api/${path}`,{method:"POST",headers,body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.detail||"Request failed");setNotice(success);await loadAll(token);return true}catch(e:any){setNotice(e.message);return false}
   }
   async function saveRule(){if(!apiConfigured){setNotice("Backend URL is not configured for this deployment.");return;}try{const r=await fetch(`${API}/api/ranking-rule`,{method:"PUT",headers,body:JSON.stringify({rule_name:"Configured demo win points",points_per_win:Number(points)})});const d=await r.json();if(!r.ok)throw new Error(d.detail);setNotice("Ranking rule saved.");loadAll(token)}catch(e:any){setNotice(e.message)}}
   async function saveSkillRatings(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(user?.role!=="admin"||!performance) return;
-    if(!API){setNotice("Backend URL is not configured for this deployment.");return;}
+    if(!apiConfigured){setNotice("Backend URL is not configured for this deployment.");return;}
     const ratings={
       serve:Number(skillDraft.serve),
       forehand:Number(skillDraft.forehand),
@@ -375,7 +376,7 @@ export default function Home() {
   }
   async function saveSelfAssessment(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();
-    if(user?.role!=="player"||!API) return;
+    if(user?.role!=="player"||!apiConfigured) return;
     try{
       const response=await fetch(`${API}/api/performance/self`,{
         method:"PUT",
@@ -440,7 +441,7 @@ export default function Home() {
     }
   }
   async function loadTournamentFixtures(tournamentId:number){
-    if(!API) return;
+    if(!apiConfigured) return;
     try{
       const response=await fetch(`${API}/api/tournaments/${tournamentId}/fixtures`,{cache:"no-store"});
       const data=await response.json();
