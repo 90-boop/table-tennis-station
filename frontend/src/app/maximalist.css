@@ -515,6 +515,7 @@ html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   mix-blend-mode:screen;
 }
 .hero { border-radius:18px; box-shadow:0 18px 44px #0005; }
+.hero { background:linear-gradient(90deg,#151720f2 0%,#171820dc 48%,#17182072 100%),url("/images/racket-ball.webp") center 54%/cover no-repeat; }
 .hero-mark { perspective:900px; }
 .hero-mark img { position:relative; z-index:1; }
 .hero-ball {
@@ -630,3 +631,22 @@ button:disabled { cursor:wait; opacity:.7; transform:none; }
   .profile-form-panel .form-grid { grid-template-columns:1fr; }
   .account-action-card { padding:24px 20px; }
 }
+.club-photo-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:14px 0 18px; }
+.club-photo-card { position:relative; aspect-ratio:1.65/1; min-height:105px; margin:0; overflow:hidden; isolation:isolate; border:1px solid #ffffff18; border-radius:13px; background:#151720; box-shadow:0 8px 24px #0004; }
+.club-photo-card img { position:absolute; inset:0; z-index:-1; width:100%; height:100%; object-fit:cover; filter:brightness(.62) saturate(.58); transition:filter .25s ease,transform .35s ease; }
+.club-photo-card::after { position:absolute; z-index:-1; inset:0; content:""; background:linear-gradient(180deg,#08091008 8%,#08091028 42%,#080910df 100%); }
+.club-photo-card figcaption { position:absolute; right:14px; bottom:12px; left:14px; display:grid; gap:3px; text-shadow:0 2px 10px #000; }
+.club-photo-card figcaption span { color:#fff; font-size:15px; font-weight:800; }
+.club-photo-card figcaption small { color:#e5dde4; font-size:12px; }
+.club-photo-card:hover img { filter:brightness(.78) saturate(.72); transform:scale(1.035); }
+.image-credits-page { min-height:100vh; max-width:940px; margin:0 auto; padding:clamp(24px,6vw,64px); color:var(--ink); }
+.credits-back { display:inline-flex; margin-bottom:36px; color:var(--accent2); font-size:15px; }
+.image-credits-page h1 { margin:8px 0 12px; font-size:clamp(30px,5vw,42px); }
+.image-credits-intro { max-width:700px; margin:0 0 28px; color:var(--muted); font-size:15px; line-height:1.7; }
+.image-credit-list { display:grid; gap:10px; }
+.image-credit { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:17px 18px; border:1px solid var(--line); border-radius:12px; background:#ffffff05; }
+.image-credit h2 { margin:0 0 5px; color:#fff; font-size:16px; }
+.image-credit p { margin:0; color:var(--muted); font-size:13px; line-height:1.5; }
+.image-credit>p { flex-shrink:0; }
+@media(max-width:760px) { .club-photo-strip { grid-template-columns:1fr; gap:9px; margin:12px 0 16px; } .club-photo-card { aspect-ratio:2.4/1; min-height:105px; } .image-credit { align-items:flex-start; flex-direction:column; gap:8px; } .image-credit>p { white-space:normal; } }
+@media(prefers-reduced-motion:reduce) { .club-photo-card img { transition:none; } }
