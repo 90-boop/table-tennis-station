@@ -62,6 +62,7 @@ export default function Home() {
   const [authOpen,setAuthOpen] = useState(false);
   const [authBusy,setAuthBusy] = useState(false);
   const [mobileMenuOpen,setMobileMenuOpen] = useState(false);
+  const [moreNavOpen,setMoreNavOpen] = useState(false);
   const [authMessage,setAuthMessage] = useState("");
   const [rememberMe,setRememberMe] = useState(true);
   const [showPassword,setShowPassword] = useState(false);
@@ -514,7 +515,9 @@ export default function Home() {
   const formatNumber=(value:number)=>new Intl.NumberFormat(locale).format(value);
   const monthTitle=new Intl.DateTimeFormat(locale,{month:"long",year:"numeric"}).format(month);
   const isRegistrationOpen=(t:Row)=>t.registration_open===true;
-  const nav=["Overview","Players","Tournaments","Live Arena","Calendar","Rankings","Matches","Performance","Insights",...(user?.role==="player"?["Player Settings"]:[])];
+  const primaryNav=["Overview","Players","Tournaments","Live Arena"];
+  const moreNav=["Calendar","Rankings","Matches","Performance","Insights",...(user?.role==="player"?["Player Settings"]:[])];
+  const navButton=(name:string)=> <button key={name} className={`nav-item ${section===name?"active":""}`} aria-current={section===name?"page":undefined} onClick={()=>{setSection(name);setMobileMenuOpen(false);if(primaryNav.includes(name))setMoreNavOpen(false);else setMoreNavOpen(true)}}><NavIcon name={name}/><span className="nav-label">{name==="Performance"?"My progress":name==="Live Arena"?"Live arena":name}</span></button>;
 
   const liveMatches = matches.filter(m=>m.status==="Live");
   const completedMatches = matches.filter(m=>m.status==="Completed");
@@ -534,10 +537,12 @@ export default function Home() {
     <main className={`app-shell ${user?.role==="admin"?"admin-theme":"player-theme"}`}>
     <aside className={`sidebar ${mobileMenuOpen?"mobile-open":""}`}>
       <div className="brand"><Image src="/logo.webp" alt="Table Tennis Station logo" width={54} height={54}/><div><b>TABLE TENNIS</b><span>STATION</span></div><button className="mobile-sidebar-close" type="button" aria-label="Close menu" onClick={()=>setMobileMenuOpen(false)}>×</button></div>
-      <div className="side-label">WORKSPACE</div>
+      <div className="side-label">YOUR STATION</div>
       <nav className="sidebar-nav" id="station-navigation" aria-label="Workspace navigation">
-        {nav.map(n=><button key={n} className={`nav-item ${section===n?"active":""}`} onClick={()=>{setSection(n);setMobileMenuOpen(false)}}><span>{({Overview:"✦",Players:"♟",Tournaments:"🏆","Live Arena":"🔴",Calendar:"▦",Rankings:"↗",Matches:"◎",Performance:"◈",Insights:"▥","Player Settings":"⚙"} as any)[n]}</span>{n}</button>)}
-        {admin&&<><div className="side-label">ADMINISTRATION</div><button className={`nav-item ${section==="Manage"?"active":""}`} onClick={()=>{setSection("Manage");setMobileMenuOpen(false)}}><span>⚙</span>Manage Station</button><button className={`nav-item ${section==="Account Security"?"active":""}`} onClick={()=>{setSection("Account Security");setMobileMenuOpen(false)}}><span>◈</span>Account Security</button></>}
+        {primaryNav.map(navButton)}
+        <button className={`nav-item nav-more ${moreNavOpen?"expanded":""}`} type="button" aria-expanded={moreNavOpen} aria-controls="station-more-navigation" onClick={()=>setMoreNavOpen(open=>!open)}><NavIcon name="More"/><span className="nav-label">More</span><NavIcon name="Chevron"/></button>
+        {moreNavOpen&&<div className="nav-more-items" id="station-more-navigation">{moreNav.map(navButton)}</div>}
+        {admin&&<><div className="side-label admin-side-label">ADMIN TOOLS</div><button className={`nav-item ${section==="Manage"?"active":""}`} aria-current={section==="Manage"?"page":undefined} onClick={()=>{setSection("Manage");setMobileMenuOpen(false)}}><NavIcon name="Manage"/><span className="nav-label">Station settings</span></button><button className={`nav-item ${section==="Account Security"?"active":""}`} aria-current={section==="Account Security"?"page":undefined} onClick={()=>{setSection("Account Security");setMobileMenuOpen(false)}}><NavIcon name="Security"/><span className="nav-label">Account security</span></button></>}
       </nav>
       <div className="sidebar-bottom">{backendHealth?.status==="ok"&&<div className="status-dot"/>}{backendHealth?.status==="ok"?"Station API connected":apiError?"Station API unavailable":"Checking station API"}<small>{backendHealth?`${backendHealth.database.toUpperCase()} · API v${backendHealth.version}`:"Service status"}</small></div>
     </aside>
@@ -557,7 +562,7 @@ export default function Home() {
       {apiError&&<div className="notice" role="alert"><span>{apiError}</span><button onClick={()=>loadAll(token)}>Retry</button></div>}
       {section!=="Overview"&&FEATURE_SCENES[section]&&<div className="feature-masthead" role="img" aria-label={`${FEATURE_SCENES[section].alt}. ${FEATURE_SCENES[section].headline} ${FEATURE_SCENES[section].copy}`} style={{backgroundImage:`linear-gradient(90deg,#060607f5 0%,#060607dd 42%,#06060778 74%,#06060755 100%),url("${FEATURE_SCENES[section].image}")`}}><div className="feature-masthead-copy"><span className="kicker">{FEATURE_SCENES[section].kicker}</span><h2>{FEATURE_SCENES[section].headline}</h2><p>{FEATURE_SCENES[section].copy}</p></div><span className="feature-masthead-mark" aria-hidden="true">T<span>TS</span></span></div>}
       {section==="Overview"&&<div className="content">
-        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Every player has<br/><em>a place to rise.</em></h2><p>Your home for player profiles, tournaments, match results and the moments that move the game forward.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>openAuth("register")}>Create player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Explore tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
+        <div className="hero"><div className="hero-copy"><span className="kicker">WELCOME TO THE STATION</span><h2>Good games<br/><em>start here.</em></h2><p>Meet local players, find upcoming tournaments, and keep your match history in one place.</p><div className="hero-actions"><button className="pink-btn" onClick={()=>openAuth("register")}>Create your player account ↗</button><button className="hero-link" onClick={()=>setSection("Tournaments")}>Browse tournaments →</button></div></div><div className="hero-mark"><Image src="/logo.webp" alt="Table Tennis Station" width={250} height={250}/><div className="orbit orbit-one"/><div className="orbit orbit-two"/></div></div>
         <div className="feature-tiles" aria-label="Explore the station">
           <button className="feature-tile tile-players" onClick={()=>setSection("Players")}><span>COMMUNITY / 01</span><b>Meet the players</b><small>Find your people</small><i aria-hidden="true">↗</i></button>
           <button className="feature-tile tile-events" onClick={()=>setSection("Tournaments")}><span>COMPETE / 02</span><b>Chase the next point</b><small>Find your tournament</small><i aria-hidden="true">↗</i></button>
@@ -886,6 +891,25 @@ function InternationalWatch({videoMode,setVideoMode}:{videoMode:"live"|"featured
 }
 
 function Stat({label,value,icon}:{label:string;value:string|number;icon:string}){return <div className="stat-card"><span>{icon}</span><div><strong>{value}</strong><small>{label}</small></div></div>}
+function NavIcon({name}:{name:string}){
+  const paths:Record<string,string>={
+    Overview:"M3 10.8 12 3l9 7.8V21h-6v-6H9v6H3z",
+    Players:"M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m7-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m7-7.5a4 4 0 0 1 0 7.75M17 15h1a4 4 0 0 1 4 4v2",
+    Tournaments:"M8 21h8m-4-4v4M7 4h10v4a5 5 0 0 1-10 0zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4",
+    "Live Arena":"M12 21s-8-4.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.6-8 11-8 11Z",
+    Calendar:"M4 5h16v16H4zM8 3v4m8-4v4M4 10h16",
+    Rankings:"m4 16 5-5 4 3 7-8m-6 0h6v6",
+    Matches:"M12 3v18m9-9H3m2.6-6.4 12.8 12.8m0-12.8L5.6 18.4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
+    Performance:"M4 19V5m0 14h17M8 15l4-4 3 2 5-6",
+    Insights:"M12 3a7 7 0 0 0-4 12.75V19h8v-3.25A7 7 0 0 0 12 3Zm-3 19h6m-5-7h4",
+    "Player Settings":"M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm0-12v2m0 13v2m8.5-8.5h-2m-13 0h-2m14.5-6-1.4 1.4M5.4 18.6 4 20m16 0-1.4-1.4M5.4 5.4 4 4",
+    More:"M5 12h.01M12 12h.01M19 12h.01",
+    Chevron:"m9 18 6-6-6-6",
+    Manage:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2m9-9h-2M5 12H3m15.4-6.4L17 7m-10 10-1.4 1.4m12.8 0L17 17M7 7 5.6 5.6",
+    Security:"M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Zm-3-11 2 2 4-4"
+  };
+  return <svg className={`nav-icon nav-icon-${name.toLowerCase().replace(/\s+/g,"-")}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]||paths.Overview}/></svg>;
+}
 function PanelTitle({title,subtitle}:{title:string;subtitle:string}){return <div className="panel-title"><div><h3>{title}</h3><p>{subtitle}</p></div></div>}
 function Empty({text}:{text:string}){return <div className="empty">{text}</div>}
 function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="field"><span>{label}</span>{children}</label>}

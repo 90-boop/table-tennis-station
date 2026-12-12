@@ -289,6 +289,61 @@ body { background: #100d1b; }
   .sidebar { transition:none; }
 }
 
+/* Clearer navigation, brighter feedback, and a little table-side depth. */
+.side-label { font-size:10px; letter-spacing:1.5px; }
+.sidebar-nav { gap:5px; }
+.sidebar-nav .nav-item {
+  min-height:48px;
+  gap:12px;
+  padding:12px 13px;
+  font-size:14px;
+  border-radius:13px;
+}
+.nav-icon { width:20px; height:20px; flex:0 0 20px; color:#a8a3ad; transition:color .2s ease,transform .25s ease; }
+.nav-item:hover .nav-icon { color:#f5bfd1; transform:translateY(-1px) scale(1.08); }
+.nav-item.active .nav-icon { color:#ffb8d1; }
+.nav-icon-live-arena { color:#ff7b8c; }
+.nav-icon-tournaments { color:#f6cb72; }
+.nav-icon-players { color:#8de0cf; }
+.nav-label { min-width:0; }
+.nav-more > .nav-icon:last-child { width:16px; height:16px; margin-left:auto; transition:transform .2s ease; }
+.nav-more.expanded > .nav-icon:last-child { transform:rotate(90deg); }
+.nav-more-items { display:grid; gap:4px; margin:1px 0 5px 8px; padding-left:10px; border-left:1px solid #f5bfd138; animation:navReveal .2s ease both; }
+.nav-more-items .nav-item { min-height:44px; padding:10px 12px; color:#c6c0c7; }
+.admin-side-label { margin-top:18px; }
+.topbar h1 { font-size:27px; }
+.section-heading h2 { font-size:clamp(24px,2.5vw,32px); }
+.hero { perspective:1000px; }
+.hero-mark img { transform-style:preserve-3d; transition:transform .5s cubic-bezier(.2,.8,.2,1); }
+.hero:hover .hero-mark img { transform:translateY(-5px) rotateY(-9deg) rotateX(4deg); }
+.feature-tile { transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s,border-color .25s; }
+.feature-tile:hover { transform:perspective(900px) translateY(-5px) rotateX(2deg) rotateY(-1deg); box-shadow:0 18px 35px #0008,0 0 24px #ee8fb31a; }
+.stat-card { transition:transform .25s ease,border-color .25s,box-shadow .25s; }
+.stat-card:hover { transform:translateY(-3px); border-color:#f5bfd166; box-shadow:0 12px 28px #0005,0 0 20px #ee8fb314; }
+.live-strip { border-color:#70ddc34a; }
+.live-strip strong { color:#85e7d3; }
+.live-pulse { background:#77e2c9; box-shadow:0 0 0 5px #77e2c91c,0 0 14px #77e2c9; }
+.feature-tiles { perspective:1200px; }
+.pink-btn,.primary-btn,.outline-btn,.nav-item { font-size:14px; }
+.field input,.field select,.field textarea { font-size:15px; }
+@keyframes navReveal { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+
+@media(max-width:760px) {
+  .sidebar-nav .nav-item { min-height:50px; font-size:15px; }
+  .nav-icon { width:21px; height:21px; flex-basis:21px; }
+  .nav-more-items { margin-left:5px; }
+  .topbar h1 { font-size:22px; }
+  .hero p { font-size:15px; line-height:1.65; }
+  .feature-tile b { font-size:22px; }
+  .stat-card small { font-size:12px; }
+  .live-strip { font-size:13px; }
+  .feature-tile:hover,.stat-card:hover { transform:translateY(-2px); }
+}
+@media(prefers-reduced-motion:reduce) {
+  .nav-icon,.nav-more > .nav-icon:last-child,.hero-mark img,.feature-tile,.stat-card,.nav-more-items { transition:none; animation:none; }
+  .hero:hover .hero-mark img,.feature-tile:hover,.stat-card:hover { transform:none; }
+}
+
 /* Black-first station palette with pink reserved for key accents. */
 :root { --bg:#080809; --surface:#111113; --surface2:#19191c; --ink:#f8f5f6; --muted:#bdb5ba; --line:#303034; --accent:#ee8fb3; --accent2:#f5bfd1; --nav:#080809; --nav2:#121214; --gold:#f5bfd1; --shadow:0 22px 60px #000b; }
 body { background:#080809; color:#f8f5f6; }
