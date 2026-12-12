@@ -18,6 +18,29 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(max_length=128)
 
+class EmailIn(BaseModel):
+    email: EmailStr
+
+class EmailActionIn(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+
+class PasswordResetIn(EmailActionIn):
+    new_password: str = Field(min_length=12, max_length=128)
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+class PlayerProfileUpdateIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(default="", max_length=40)
+    date_of_birth: date | None = None
+    gender: str = Field(default="", max_length=30)
+    playing_hand: str = Field(default="", max_length=20)
+    category: str = Field(default="Open", max_length=40)
+    club: str = Field(default="", max_length=120)
+    district: str = Field(default="", max_length=100)
+
 class PlayerIn(BaseModel):
     full_name: str
     email: str = ""

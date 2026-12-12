@@ -1,6 +1,7 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from dataclasses import dataclass
 from pathlib import Path
+import hashlib
 import os
 import secrets
 from dotenv import load_dotenv
@@ -24,6 +25,7 @@ from .database import engine, get_db
 from . import models, schemas
 from .fixture_ai import recommend_seed_order
 from .profile_media import MAX_PROFILE_PHOTO_BYTES, profile_photo_path, save_profile_photo
+from .email_delivery import action_url, require_email_delivery, send_action_email
 from .tournament_fixtures import (
     advance_elimination_winner,
     build_round_robin,
@@ -34,7 +36,7 @@ from urllib.parse import urlsplit
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-API_VERSION = "4.0.1"
+API_VERSION = "4.1.0"
 
 app = FastAPI(
     title="Table Tennis Station API",
@@ -120,6 +122,8 @@ def user_from_header(authorization: str | None, db: Session):
     user = db.get(models.User, user_id)
     if not user:
         raise HTTPException(401, "Account not found.")
+    if payload.get("sv", 0) != user.session_version:
+        raise HTTPException(401, "This session has ended. Please sign in again.")
     if user.role == "admin":
         raise HTTPException(401, "Database administrator sessions are no longer supported.")
     return user
@@ -158,25 +162,102 @@ def health():
         "version": API_VERSION
     }
 
+EMAIL_ACTION_COOLDOWN = timedelta(seconds=60)
+EMAIL_ACTION_LIFETIME = timedelta(minutes=30)
+
+def _email_token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+def _issue_email_action(db: Session, user: models.User, purpose: str, route: str):
+    now = datetime.utcnow()
+    recent = db.scalar(
+        select(models.EmailActionToken)
+        .where(
+            models.EmailActionToken.user_id == user.id,
+            models.EmailActionToken.purpose == purpose,
+            models.EmailActionToken.created_at > now - EMAIL_ACTION_COOLDOWN,
+            models.EmailActionToken.used_at.is_(None),
+        )
+        .order_by(models.EmailActionToken.created_at.desc())
+    )
+    if recent:
+        return None
+    db.execute(
+        delete(models.EmailActionToken).where(
+            models.EmailActionToken.user_id == user.id,
+            models.EmailActionToken.purpose == purpose,
+        )
+    )
+    token = secrets.token_urlsafe(32)
+    db.add(models.EmailActionToken(
+        user_id=user.id,
+        purpose=purpose,
+        token_hash=_email_token_hash(token),
+        created_at=now,
+        expires_at=now + EMAIL_ACTION_LIFETIME,
+    ))
+    return token
+
+def _valid_email_action(db: Session, raw_token: str, purpose: str):
+    token = db.scalar(
+        select(models.EmailActionToken).where(
+            models.EmailActionToken.token_hash == _email_token_hash(raw_token),
+            models.EmailActionToken.purpose == purpose,
+            models.EmailActionToken.used_at.is_(None),
+            models.EmailActionToken.expires_at > datetime.utcnow(),
+        )
+        .with_for_update()
+    )
+    if not token:
+        raise HTTPException(400, "This link is invalid or has expired. Request a new one.")
+    user = db.get(models.User, token.user_id)
+    if not user:
+        raise HTTPException(400, "This link is invalid or has expired. Request a new one.")
+    return token, user
+
+def _send_email_action(user: models.User, action: str, token: str) -> str | None:
+    try:
+        sent = send_action_email(recipient=user.email, action=action, token=token)
+    except Exception as error:
+        print(f"Account email delivery failed ({type(error).__name__}).")
+        if APP_ENV == "production":
+            raise HTTPException(503, "The email could not be sent. Please try again shortly.") from error
+        return action_url(action, token)
+    if sent:
+        return None
+    if APP_ENV == "production":
+        raise HTTPException(503, "Email delivery is not configured on the station API.")
+    return action_url(action, token)
+
 @app.post("/api/auth/register")
 def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
     if not body.accept_terms:
         raise HTTPException(400, "You must accept the Terms and Conditions and Privacy Policy.")
+    if APP_ENV == "production":
+        try:
+            require_email_delivery()
+        except RuntimeError as error:
+            raise HTTPException(503, str(error)) from error
     email = body.email.lower().strip()
     if db.scalar(select(models.User).where(models.User.email == email)):
         raise HTTPException(409, "An account with this email already exists.")
     user = models.User(full_name=body.full_name.strip(), email=email,
-                       password_hash=hash_password(body.password), role="player")
+                       password_hash=hash_password(body.password), role="player", email_verified=False)
     db.add(user); db.flush()
     player = models.Player(
         user_id=user.id, full_name=user.full_name, email=email,
-        phone=body.phone.strip(), date_of_birth=body.date_of_birth,
-        gender=body.gender.strip(), playing_hand=body.playing_hand.strip(),
-        category=body.category.strip() or "Open", club=body.club.strip(),
-        district=body.district.strip()
+        phone="", date_of_birth=None, gender="", playing_hand="",
+        category="Open", club="", district=""
     )
     db.add(player); db.commit(); db.refresh(user)
-    return {"message": "Account created. You can now sign in.", "role": user.role}
+    token = _issue_email_action(db, user, "verify_email", "verify-email")
+    db.commit()
+    verification_url = _send_email_action(user, "verify-email", token) if token else None
+    return {
+        "message": "Check your inbox for a link to verify your email before signing in.",
+        "role": user.role,
+        "verification_url": verification_url,
+    }
 
 @app.post("/api/auth/login")
 def login(body: schemas.LoginIn, db: Session = Depends(get_db)):
@@ -191,9 +272,90 @@ def login(body: schemas.LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(401, "Email or password is incorrect.")
     if user.role == "admin":
         raise HTTPException(403, "Use the separate administrator sign-in.")
-    return {"access_token": create_token(user.id, user.role),
+    if not user.email_verified:
+        raise HTTPException(403, "Verify your email before signing in.")
+    return {"access_token": create_token(user.id, user.role, user.session_version),
             "token_type": "bearer",
-            "user": {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role}}
+            "user": {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role,
+                     "email_verified": user.email_verified}}
+
+@app.post("/api/auth/verify-email")
+def verify_email(body: schemas.EmailActionIn, db: Session = Depends(get_db)):
+    action, user = _valid_email_action(db, body.token, "verify_email")
+    user.email_verified = True
+    action.used_at = datetime.utcnow()
+    db.commit()
+    return {"message": "Email verified. You can now sign in."}
+
+@app.post("/api/auth/verification/resend")
+def resend_verification(body: schemas.EmailIn, db: Session = Depends(get_db)):
+    if APP_ENV == "production":
+        try:
+            require_email_delivery()
+        except RuntimeError as error:
+            raise HTTPException(503, "Email delivery is not configured on the station API.") from error
+    user = db.scalar(select(models.User).where(models.User.email == body.email.lower().strip()))
+    token = _issue_email_action(db, user, "verify_email", "verify-email") if user and not user.email_verified else None
+    if token:
+        db.commit()
+        verification_url = _send_email_action(user, "verify-email", token)
+    else:
+        db.commit()
+        verification_url = None
+    return {
+        "message": "If that account needs verification, a new link will be sent shortly.",
+        "verification_url": verification_url,
+    }
+
+@app.post("/api/auth/password/reset/request")
+def request_password_reset(body: schemas.EmailIn, db: Session = Depends(get_db)):
+    if APP_ENV == "production":
+        try:
+            require_email_delivery()
+        except RuntimeError as error:
+            raise HTTPException(503, "Email delivery is not configured on the station API.") from error
+    user = db.scalar(select(models.User).where(models.User.email == body.email.lower().strip()))
+    token = _issue_email_action(db, user, "password_reset", "reset-password") if user and user.email_verified and user.role == "player" else None
+    if token:
+        db.commit()
+        reset_url = _send_email_action(user, "reset-password", token)
+    else:
+        db.commit()
+        reset_url = None
+    return {"message": "If the address belongs to a verified player account, a reset link will be sent.",
+            "reset_url": reset_url}
+
+@app.post("/api/auth/password/reset")
+def reset_password(body: schemas.PasswordResetIn, db: Session = Depends(get_db)):
+    action, user = _valid_email_action(db, body.token, "password_reset")
+    if user.role != "player" or not user.email_verified:
+        raise HTTPException(400, "This link is invalid or has expired. Request a new one.")
+    user.password_hash = hash_password(body.new_password)
+    user.session_version += 1
+    action.used_at = datetime.utcnow()
+    db.execute(delete(models.EmailActionToken).where(
+        models.EmailActionToken.user_id == user.id,
+        models.EmailActionToken.id != action.id,
+    ))
+    db.commit()
+    return {"message": "Password updated. Sign in with your new password."}
+
+@app.post("/api/auth/password/change")
+def change_password(body: schemas.PasswordChangeIn, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    user = user_from_header(authorization, db)
+    if user.role != "player":
+        raise HTTPException(403, "Player account access required.")
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(400, "Your current password is incorrect.")
+    user.password_hash = hash_password(body.new_password)
+    user.session_version += 1
+    db.commit()
+    return {
+        "message": "Password updated. Other signed-in sessions have been ended.",
+        "access_token": create_token(user.id, user.role, user.session_version),
+        "user": {"id": user.id, "full_name": user.full_name, "email": user.email,
+                 "role": user.role, "email_verified": user.email_verified},
+    }
 
 @app.post("/api/auth/admin/login")
 def admin_login(body: schemas.LoginIn):
@@ -244,6 +406,51 @@ def update_admin_credentials():
         410,
         "Set ADMIN_EMAIL and ADMIN_PASSWORD in the API environment; do not store them in the database or source code.",
     )
+
+@app.get("/api/player/profile")
+def get_my_player_profile(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    user = user_from_header(authorization, db)
+    if user.role != "player":
+        raise HTTPException(403, "Player profile access required.")
+    player = db.scalar(select(models.Player).where(models.Player.user_id == user.id))
+    if not player:
+        raise HTTPException(404, "Player profile not found.")
+    return {
+        "full_name": user.full_name,
+        "email": user.email,
+        "email_verified": user.email_verified,
+        "phone": player.phone,
+        "date_of_birth": player.date_of_birth.isoformat() if player.date_of_birth else "",
+        "gender": player.gender,
+        "playing_hand": player.playing_hand,
+        "category": player.category,
+        "club": player.club,
+        "district": player.district,
+    }
+
+@app.patch("/api/player/profile")
+def update_my_player_profile(body: schemas.PlayerProfileUpdateIn, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    user = user_from_header(authorization, db)
+    if user.role != "player":
+        raise HTTPException(403, "Player profile access required.")
+    if len(body.full_name.strip()) < 2:
+        raise HTTPException(422, "Enter a name with at least two characters.")
+    if body.date_of_birth and body.date_of_birth > date.today():
+        raise HTTPException(422, "Date of birth cannot be in the future.")
+    player = db.scalar(select(models.Player).where(models.Player.user_id == user.id))
+    if not player:
+        raise HTTPException(404, "Player profile not found.")
+    user.full_name = body.full_name.strip()
+    player.full_name = user.full_name
+    player.phone = body.phone.strip()
+    player.date_of_birth = body.date_of_birth
+    player.gender = body.gender.strip()
+    player.playing_hand = body.playing_hand.strip()
+    player.category = body.category.strip() or "Open"
+    player.club = body.club.strip()
+    player.district = body.district.strip()
+    db.commit()
+    return get_my_player_profile(authorization, db)
 
 @app.get("/api/player/profile/photo")
 def get_my_profile_photo(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):

@@ -15,7 +15,7 @@ const REGIONAL_FORMATS=[
   {value:"fr-FR",label:"Français · France"},
   {value:"ja-JP",label:"日本語 · 日本"}
 ];
-type User = { id:number; full_name:string; email:string; role:string; auth_provider?:"environment" };
+type User = { id:number; full_name:string; email:string; role:string; email_verified?:boolean; auth_provider?:"environment" };
 type Row = Record<string, any>;
 type BackendHealth = {status:string;app:string;database:string;version:string};
 type SkillRatings = { id:number; player_id:number; serve:number; forehand:number; backhand:number; footwork:number; updated_at:string };
@@ -57,21 +57,26 @@ export default function Home() {
   const [section,setSection] = useState("Overview");
   const [user,setUser] = useState<User|null>(null);
   const [token,setToken] = useState("");
-  const [authMode,setAuthMode] = useState<"login"|"register">("login");
+  const [authMode,setAuthMode] = useState<"login"|"register"|"forgot">("login");
   const [authRole,setAuthRole] = useState<"player"|"admin">("player");
   const [authOpen,setAuthOpen] = useState(false);
   const [authBusy,setAuthBusy] = useState(false);
   const [mobileMenuOpen,setMobileMenuOpen] = useState(false);
   const [moreNavOpen,setMoreNavOpen] = useState(false);
   const [authMessage,setAuthMessage] = useState("");
-  const [rememberMe,setRememberMe] = useState(true);
+  const [verificationUrl,setVerificationUrl] = useState("");
+  const [profileSaving,setProfileSaving] = useState(false);
+  const [profileError,setProfileError] = useState("");
+  const [passwordDraft,setPasswordDraft] = useState({current_password:"",new_password:""});
+  const [passwordSaving,setPasswordSaving] = useState(false);
+  const [rememberMe,setRememberMe] = useState(false);
   const [showPassword,setShowPassword] = useState(false);
   const [notice,setNotice] = useState("");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [name,setName] = useState("");
   const [terms,setTerms] = useState(false);
-  const [profile,setProfile] = useState({phone:"",date_of_birth:"",gender:"",playing_hand:"",category:"Open",club:"",district:""});
+  const [profile,setProfile] = useState({full_name:"",phone:"",date_of_birth:"",gender:"",playing_hand:"",category:"Open",club:"",district:""});
   const [players,setPlayers] = useState<Row[]>([]);
   const [tournaments,setTournaments] = useState<Row[]>([]);
   const [events,setEvents] = useState<Row[]>([]);
@@ -163,6 +168,7 @@ export default function Home() {
   }
   useEffect(()=>{
     try{
+      setRememberMe(localStorage.getItem("tts_remember")==="true");
       const t=localStorage.getItem("tts_token")||sessionStorage.getItem("tts_token");
       const u=localStorage.getItem("tts_user")||sessionStorage.getItem("tts_user");
       if(t&&u){
@@ -208,6 +214,16 @@ export default function Home() {
     return ()=>{document.removeEventListener("keydown",handleKeys);document.body.style.overflow=previousOverflow;previousFocus?.focus();};
   },[authOpen]);
   useEffect(()=>{if(authReady)void loadAll(token)},[authReady,token]);
+  useEffect(()=>{
+    if(section!=="Player Settings"||!token||user?.role!=="player")return;
+    let active=true;
+    setProfileError("");
+    void fetch(`${API}/api/player/profile`,{headers:{Authorization:`Bearer ${token}`},cache:"no-store"})
+      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.detail||"Profile could not be loaded.");return data;})
+      .then(data=>{if(active)setProfile({full_name:data.full_name||"",phone:data.phone||"",date_of_birth:data.date_of_birth||"",gender:data.gender||"",playing_hand:data.playing_hand||"",category:data.category||"Open",club:data.club||"",district:data.district||""});})
+      .catch(error=>{if(active)setProfileError(error instanceof Error?error.message:"Profile could not be loaded.");});
+    return ()=>{active=false};
+  },[section,token,user?.role]);
   useEffect(()=>{
     const saved=localStorage.getItem("tts_locale");
     const browserLanguage=navigator.language.split("-")[0].toLowerCase();
@@ -347,7 +363,7 @@ export default function Home() {
   },[token,user?.role,photoReload]);
 
   function openAuth(mode:"login"|"register"="login",role:"player"|"admin"="player"){
-    setAuthMode(mode);setAuthRole(role);setAuthMessage("");setShowPassword(false);setAuthOpen(true);
+    setAuthMode(mode);setAuthRole(role);setAuthMessage("");setVerificationUrl("");setShowPassword(false);setAuthOpen(true);
   }
   function selectAuthRole(role:"player"|"admin"){
     setAuthRole(role);setAuthMode("login");setAuthMessage("");
@@ -357,29 +373,70 @@ export default function Home() {
   function togglePlayerAuthMode(){
     setAuthRole("player");setAuthMode(authMode==="register"?"login":"register");setAuthMessage("");setPassword("");setShowPassword(false);
   }
+  function persistSession(accessToken:string,nextUser:User,keepSignedIn:boolean){
+    try{localStorage.removeItem("tts_token");localStorage.removeItem("tts_user");localStorage.removeItem("tts_remember");}catch{}
+    try{sessionStorage.removeItem("tts_token");sessionStorage.removeItem("tts_user");}catch{}
+    try{
+      const storage=keepSignedIn?localStorage:sessionStorage;
+      storage.setItem("tts_token",accessToken);storage.setItem("tts_user",JSON.stringify(nextUser));
+      if(keepSignedIn)localStorage.setItem("tts_remember","true");
+    }catch{
+      try{sessionStorage.setItem("tts_token",accessToken);sessionStorage.setItem("tts_user",JSON.stringify(nextUser));setRememberMe(false);}catch{}
+    }
+    setToken(accessToken);setUser(nextUser);
+  }
+  async function resendVerification(){
+    setAuthBusy(true);setAuthMessage("");setVerificationUrl("");
+    try{
+      const response=await fetch(`${API}/api/auth/verification/resend`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email.trim().toLowerCase()})});
+      const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:"Could not send a verification email.");
+      setAuthMessage(data.message);setVerificationUrl(data.verification_url||"");
+    }catch(error){setAuthMessage(error instanceof Error?error.message:"Could not send a verification email.");}
+    finally{setAuthBusy(false)}
+  }
+  async function savePlayerProfile(event:React.FormEvent){
+    event.preventDefault();if(profileSaving)return;setProfileSaving(true);setProfileError("");
+    try{
+      const response=await fetch(`${API}/api/player/profile`,{method:"PATCH",headers,body:JSON.stringify({...profile,date_of_birth:profile.date_of_birth||null})});
+      const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:"Profile could not be saved.");
+      const nextUser={...user!,full_name:data.full_name};
+      setUser(nextUser);
+      try{for(const storage of [localStorage,sessionStorage]){const stored=storage.getItem("tts_user");if(stored)storage.setItem("tts_user",JSON.stringify(nextUser));}}catch{}
+      setProfile({...profile,full_name:data.full_name});setNotice("Profile saved.");
+    }catch(error){setProfileError(error instanceof Error?error.message:"Profile could not be saved.");}
+    finally{setProfileSaving(false)}
+  }
+  async function changePlayerPassword(event:React.FormEvent){
+    event.preventDefault();if(passwordSaving)return;setPasswordSaving(true);setProfileError("");
+    try{
+      const response=await fetch(`${API}/api/auth/password/change`,{method:"POST",headers,body:JSON.stringify(passwordDraft)});
+      const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:"Password could not be changed.");
+      const keepSignedIn=localStorage.getItem("tts_token")===token;
+      persistSession(data.access_token,data.user,keepSignedIn);setPasswordDraft({current_password:"",new_password:""});setNotice(data.message);
+    }catch(error){setProfileError(error instanceof Error?error.message:"Password could not be changed.");}
+    finally{setPasswordSaving(false)}
+  }
   async function submitAuth(e:React.FormEvent) {
     e.preventDefault();if(authBusy)return;setNotice("");setAuthMessage("");
     if(!apiConfigured){setAuthMessage("Backend URL is not configured. Set NEXT_PUBLIC_API_URL before building the production frontend.");return;}
     setAuthBusy(true);
     try{
-      const path=authRole==="admin"?"admin/login":authMode==="register"?"register":"login";
       const normalizedEmail=email.trim().toLowerCase();
-      const payload=authMode==="register"?{full_name:name,email:normalizedEmail,password,accept_terms:terms,...profile,date_of_birth:profile.date_of_birth||null}:{email:normalizedEmail,password};
+      const path=authMode==="forgot"?"password/reset/request":authRole==="admin"?"admin/login":authMode==="register"?"register":"login";
+      const payload=authMode==="register"?{full_name:name.trim(),email:normalizedEmail,password,accept_terms:terms}:authMode==="forgot"?{email:normalizedEmail}:{email:normalizedEmail,password};
       const r=await fetch(`${API}/api/auth/${path}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const data=await r.json();
       if(!r.ok)throw new Error(typeof data.detail==="string"?data.detail:"Unable to continue.");
-      if(authMode==="register"){setAuthMessage("Registration complete. Please sign in with Player Login.");setAuthMode("login");setAuthRole("player");setPassword("");return;}
+      if(authMode==="register"||authMode==="forgot"){
+        setAuthMessage(data.message);setVerificationUrl(data.verification_url||data.reset_url||"");setAuthMode("login");setAuthRole("player");setPassword("");return;
+      }
       if(data.user.role!==authRole) throw new Error("This account type is not authorized.");
-      const activeStorage=rememberMe?localStorage:sessionStorage;
-      const inactiveStorage=rememberMe?sessionStorage:localStorage;
-      inactiveStorage.removeItem("tts_token");inactiveStorage.removeItem("tts_user");
-      activeStorage.setItem("tts_token",data.access_token);activeStorage.setItem("tts_user",JSON.stringify(data.user));
-      setToken(data.access_token);setUser(data.user);setAuthOpen(false);setNotice(`Welcome, ${data.user.full_name}.`);
+      persistSession(data.access_token,data.user,authRole==="player"&&rememberMe);setAuthOpen(false);setNotice(`Welcome, ${data.user.full_name}.`);
     }catch(err:any){setAuthMessage(err instanceof Error?err.message:"Unable to continue.")}
     finally{setAuthBusy(false)}
   }
   function logout(){
-    localStorage.removeItem("tts_token");localStorage.removeItem("tts_user");sessionStorage.removeItem("tts_token");sessionStorage.removeItem("tts_user");
+    for(const storage of [localStorage,sessionStorage]){storage.removeItem("tts_token");storage.removeItem("tts_user");}localStorage.removeItem("tts_remember");
     setToken("");setUser(null);setSection("Overview");
     setAuthOpen(false);setNotice("You have signed out.");
   }
@@ -766,18 +823,40 @@ export default function Home() {
         </div>
       )}
       {section==="Player Settings"&&user?.role==="player"&&<div className="content">
-        <div className="section-heading"><div><span className="kicker">YOUR ACCOUNT</span><h2>Player settings</h2><p className="muted">Manage the profile photo associated with your player account.</p></div></div>
+        <div className="section-heading"><div><h2>My profile</h2><p className="muted">Update your details, photo, and password.</p></div></div>
+        {profileError&&<p className="warning-note" role="alert">{profileError}</p>}
         <div className="panel profile-settings">
           <div className="profile-photo-preview">
-            {profilePhotoUrl?<Image src={profilePhotoUrl} alt="Your private profile photo" width={144} height={144} unoptimized/>:<div className="avatar">{user.full_name[0]?.toUpperCase()}</div>}
+            {profilePhotoUrl?<Image src={profilePhotoUrl} alt="Your profile photo" width={144} height={144} unoptimized/>:<div className="avatar">{user.full_name[0]?.toUpperCase()}</div>}
           </div>
           <div className="profile-photo-controls">
-            <h3>Profile photo</h3>
-            <p className="muted">JPEG, PNG, or WebP · up to 5 MB. Your image is validated and converted to WebP. It is only available to your signed-in account.</p>
+            <h3>Profile photo</h3><p className="muted">JPEG, PNG, or WebP image, up to 5 MB.</p>
             <input ref={profilePhotoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event=>void uploadProfilePhoto(event)}/>
-            <div className="tournament-actions"><button className="primary-btn" onClick={()=>profilePhotoInput.current?.click()}>Choose photo</button><button className="outline-btn" disabled={!profilePhotoUrl} onClick={()=>void removeProfilePhoto()}>Remove photo</button></div>
+            <div className="tournament-actions"><button className="primary-btn" type="button" onClick={()=>profilePhotoInput.current?.click()}>Choose photo</button><button className="outline-btn" type="button" disabled={!profilePhotoUrl} onClick={()=>void removeProfilePhoto()}>Remove photo</button></div>
             {profilePhotoError&&<p className="warning-note" role="alert">{profilePhotoError}</p>}
           </div>
+        </div>
+        <div className="panel form-panel profile-form-panel">
+          <PanelTitle title="Player details" subtitle="Your verified email is your sign-in address."/>
+          <p className="verified-email"><NavIcon name="Security"/> {user.email} <span>Verified</span></p>
+          <form className="form-grid" onSubmit={savePlayerProfile}>
+            <Field label="Full name"><input required minLength={2} maxLength={120} autoComplete="name" value={profile.full_name} onChange={e=>setProfile({...profile,full_name:e.target.value})}/></Field>
+            <Field label="Phone number"><input type="tel" autoComplete="tel" value={profile.phone} onChange={e=>setProfile({...profile,phone:e.target.value})}/></Field>
+            <Field label="Date of birth"><input type="date" value={profile.date_of_birth} onChange={e=>setProfile({...profile,date_of_birth:e.target.value})}/></Field>
+            <Field label="Gender"><select value={profile.gender} onChange={e=>setProfile({...profile,gender:e.target.value})}><option value="">Prefer not to say</option><option>Male</option><option>Female</option><option>Other</option></select></Field>
+            <Field label="Playing hand"><select value={profile.playing_hand} onChange={e=>setProfile({...profile,playing_hand:e.target.value})}><option value="">Select playing hand</option><option>Right</option><option>Left</option></select></Field>
+            <Field label="Category"><select value={profile.category} onChange={e=>setProfile({...profile,category:e.target.value})}><option>Open</option><option>Junior</option><option>Senior</option><option>Veteran</option></select></Field>
+            <Field label="Club"><input maxLength={120} value={profile.club} onChange={e=>setProfile({...profile,club:e.target.value})}/></Field>
+            <Field label="District"><input maxLength={100} value={profile.district} onChange={e=>setProfile({...profile,district:e.target.value})}/></Field>
+            <button className="primary-btn" disabled={profileSaving}>{profileSaving?"Saving…":"Save profile"}</button>
+          </form>
+        </div>
+        <div className="panel form-panel"><PanelTitle title="Change password" subtitle="Use at least 12 characters. Other signed-in sessions will end."/>
+          <form className="form-grid" onSubmit={changePlayerPassword}>
+            <Field label="Current password"><input required type="password" autoComplete="current-password" value={passwordDraft.current_password} onChange={e=>setPasswordDraft({...passwordDraft,current_password:e.target.value})}/></Field>
+            <Field label="New password"><input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={passwordDraft.new_password} onChange={e=>setPasswordDraft({...passwordDraft,new_password:e.target.value})}/></Field>
+            <button className="primary-btn" disabled={passwordSaving}>{passwordSaving?"Updating…":"Update password"}</button>
+          </form>
         </div>
       </div>}
       {section==="Account Security"&&admin&&<div className="content">
@@ -842,53 +921,35 @@ export default function Home() {
     {authOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}>
       <div className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button className="close" type="button" aria-label="Close sign in" onClick={()=>setAuthOpen(false)}>×</button>
-        <div className="modal-brand"><div className="auth-logo-stage"><Image src="/logo.webp" alt="Table Tennis Station logo" width={112} height={112}/></div><span>TABLE TENNIS STATION</span></div>
-        <span className="kicker">{authMode==="register"?"PLAYER REGISTRATION":authRole==="admin"?"ADMINISTRATOR ACCESS":"WELCOME BACK"}</span>
-        <h2 id="auth-title">{authMode==="register"?"Create your player account":authRole==="admin"?"Administrator login":"Player login"}</h2>
-        <p className="muted">{authRole==="admin"?"Owner access. Use the private email and password set on the station API.":"Sign in to your player account or create one below."}</p>
-        <div className="auth-role-switch" aria-label="Choose account type">
+        <div className="modal-brand"><div className="auth-logo-stage"><Image src="/logo.webp" alt="Table Tennis Station" width={88} height={88}/></div></div>
+        <h2 id="auth-title">{authMode==="register"?"Create player account":authMode==="forgot"?"Reset password":authRole==="admin"?"Admin sign in":"Player sign in"}</h2>
+        {authMode!=="forgot"&&<div className="auth-role-switch" aria-label="Choose account type">
           <button type="button" className={authRole==="player"?"selected":""} aria-pressed={authRole==="player"} onClick={()=>selectAuthRole("player")}>Player</button>
           <button type="button" className={authRole==="admin"?"selected":""} aria-pressed={authRole==="admin"} onClick={()=>selectAuthRole("admin")}>Admin</button>
-        </div>
-        <form
-          onSubmit={submitAuth}
-          onInvalidCapture={event=>{
-            event.preventDefault();
-            setAuthMessage(authRole==="admin"
-              ?"Enter the configured administrator email and password."
-              :authMode==="register"
-                ?"Complete the required fields with a valid email and a password of at least 12 characters."
-                :"Enter a valid email and a password of at least 8 characters.");
-          }}
-          className="auth-form"
-        >
-          {authMessage&&<p className="auth-message" role="alert">{authMessage}</p>}
-          {authMode==="register"&&<>
-            <Field label="Full name"><input required minLength={2} autoComplete="name" placeholder="Full name" value={name} onChange={e=>setName(e.target.value)}/></Field>
-            <Field label="Phone number"><input type="tel" autoComplete="tel" placeholder="Phone number" value={profile.phone} onChange={e=>setProfile({...profile,phone:e.target.value})}/></Field>
-            <Field label="Date of birth"><input type="date" value={profile.date_of_birth} onChange={e=>setProfile({...profile,date_of_birth:e.target.value})}/></Field>
-            <Field label="Gender"><select value={profile.gender} onChange={e=>setProfile({...profile,gender:e.target.value})}><option value="">Prefer not to say</option><option>Male</option><option>Female</option><option>Other</option></select></Field>
-            <Field label="Playing hand"><select value={profile.playing_hand} onChange={e=>setProfile({...profile,playing_hand:e.target.value})}><option value="">Select playing hand</option><option>Right</option><option>Left</option></select></Field>
-            <Field label="Player category"><select value={profile.category} onChange={e=>setProfile({...profile,category:e.target.value})}><option>Open</option><option>Junior</option><option>Senior</option><option>Veteran</option></select></Field>
-            <Field label="Club"><input placeholder="Club (optional)" value={profile.club} onChange={e=>setProfile({...profile,club:e.target.value})}/></Field>
-            <Field label="District"><input placeholder="District (optional)" value={profile.district} onChange={e=>setProfile({...profile,district:e.target.value})}/></Field>
-          </>}
+        </div>}
+        <form onSubmit={submitAuth} onInvalidCapture={event=>{
+          event.preventDefault();
+          setAuthMessage(authRole==="admin"?"Enter your administrator email and password.":authMode==="register"?"Enter your name, email, and a password of at least 12 characters.":authMode==="forgot"?"Enter the email address for your player account.":"Enter a valid email and password.");
+        }} className="auth-form">
+          {authMessage&&<p className="auth-message" role="status">{authMessage}</p>}
+          {verificationUrl&&<a className="dev-account-link" href={verificationUrl}>{verificationUrl.includes("reset-password#")?"Open password reset link":"Open email verification link"}</a>}
+          {authRole==="player"&&authMode==="login"&&authMessage.toLowerCase().includes("verify your email")&&<button type="button" className="text-btn" disabled={authBusy} onClick={()=>void resendVerification()}>Resend verification email</button>}
+          {authMode==="register"&&<Field label="Full name"><input required minLength={2} autoComplete="name" placeholder="Full name" value={name} onChange={e=>setName(e.target.value)}/></Field>}
           <Field label="Email"><input required type="email" autoComplete={authMode==="register"?"email":"username"} autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" placeholder="Email" value={email} onChange={e=>setEmail(e.target.value)}/></Field>
-          <Field label={authMode==="register"?"Password (at least 12 characters)":authRole==="admin"?"Admin password":"Password"}>
+          {authMode!=="forgot"&&<Field label={authMode==="register"?"Password (12 characters minimum)":authRole==="admin"?"Admin password":"Password"}>
             <div className="password-field">
-              <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:authRole==="admin"?12:8} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
-              <button className="toggle-password" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}><span aria-hidden="true">{showPassword?"◉":"◎"}</span></button>
+              <input required type={showPassword?"text":"password"} minLength={authMode==="register"?12:authRole==="admin"?12:1} maxLength={128} autoComplete={authMode==="register"?"new-password":"current-password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>
+              <button className="toggle-password" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}><span aria-hidden="true">{showPassword?"Hide":"Show"}</span></button>
             </div>
-          </Field>
+          </Field>}
           {authMode==="login"&&<div className="auth-login-options">
-            <label className="remember-me"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/><span>Stay signed in</span></label>
-            <button type="button" className="forgot-password" onClick={()=>setAuthMessage(authRole==="admin"?"Update ADMIN_EMAIL and ADMIN_PASSWORD in the API environment, then restart or redeploy the API.":"Password recovery is not available in-app yet. Please contact the station administrator.")}>Forgot password?</button>
+            {authRole==="player"&&<label className="remember-me"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/><span>Keep me signed in</span></label>}
+            {authRole==="player"&&<button type="button" className="forgot-password" onClick={()=>{setAuthMode("forgot");setAuthMessage("");setVerificationUrl("");setPassword("")}}>Forgot password?</button>}
           </div>}
-          {authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms & Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}
-          <button className="pink-btn full" disabled={authBusy||(authMode==="register"&&!terms)}>{authBusy?"Signing in...":authMode==="register"?"Create player account":authRole==="admin"?"Admin sign in":"Player sign in"}</button>
+          {authMode==="register"&&<label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>}
+          <button className="pink-btn full" disabled={authBusy||(authMode==="register"&&!terms)}>{authBusy?(authMode==="forgot"?"Sending link...":"Please wait..."):authMode==="register"?"Create account":authMode==="forgot"?"Send reset link":authRole==="admin"?"Admin sign in":"Sign in"}</button>
         </form>
-        {authRole==="player"&&<div className="switch-auth"><span>{authMode==="register"?"Already have an account?":"Don't have an account?"}</span><button type="button" onClick={togglePlayerAuthMode}>{authMode==="register"?"Sign in":"Sign up"}</button></div>}
-        <p className="tiny-note">Player registration never grants administrator access. Admin credentials are configured only in the API environment.</p>
+        {authRole==="player"&&<div className="switch-auth">{authMode==="forgot"?<button type="button" onClick={()=>{setAuthMode("login");setAuthMessage("")}}>Back to sign in</button>:<><span>{authMode==="register"?"Already have an account?":"New to the station?"}</span><button type="button" onClick={togglePlayerAuthMode}>{authMode==="register"?"Sign in":"Create account"}</button></>}</div>}
       </div>
     </div>}
     </main>

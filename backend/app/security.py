@@ -45,9 +45,13 @@ def verify_password(password: str, stored: str) -> bool:
 
 DUMMY_PASSWORD_HASH = hash_password("station-login-timing-check")
 
-def create_token(user_id: int, role: str) -> str:
+def create_token(user_id: int, role: str, session_version: int = 0) -> str:
     exp = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS)
-    return jwt.encode({"sub": str(user_id), "role": role, "exp": exp}, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(
+        {"sub": str(user_id), "role": role, "sv": session_version, "exp": exp},
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
 
 def admin_credential_version(email: str, password: str) -> str:
     message = f"{email.lower().strip()}\0{password}".encode("utf-8")

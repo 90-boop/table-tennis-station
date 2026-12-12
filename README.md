@@ -14,6 +14,8 @@ A local-development MVP for Table Tennis Station. This release keeps the supplie
 - Tournament entry registration, admin-generated AI seeding, single-elimination and round-robin fixtures, and automatic knockout winner advancement.
 - Admin-only endpoints for managing player skill ratings, adding players, tournaments, events, matches, and changing the demo ranking rule.
 - Password hashing and signed login tokens.
+- Player email verification and one-time password reset links, sent through configured SMTP; password changes revoke prior player sessions.
+- Player self-service profile editing for name, photo, phone, and playing details.
 - Regional date and number formatting for English (US/UK), Bengali, Spanish, French, and Japanese.
 - Database-aware `/api/health` readiness check and visible frontend API connection errors.
 - Responsive player and administrator interface, with keyboard support and reduced-motion accessibility.
@@ -69,7 +71,7 @@ Do not use `stamp` on an empty database. If Alembic already tracks the database,
 
 ### 3. Configure the single administrator login
 
-Copy `backend/.env.example` to `backend/.env`. Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for the one owner account. Use a private password of 12–128 characters. Keep this file on the backend only; it is ignored by Git. The `/admin/sign-in` page and the Admin option in the main login both use these credentials. Administrator credentials are separate from player accounts; register a player account from the Player sign-up form to use player features.
+Copy `backend/.env.example` to `backend/.env`. Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for the one owner account. Use a private password of 12–128 characters. Keep this file on the backend only; it is ignored by Git. The `/admin/sign-in` page and the Admin option in the main login both use these credentials. Administrator credentials are separate from player accounts; register a player account from the Player sign-up form to use player features. In production, set `APP_PUBLIC_URL` and `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM_EMAIL` on the API before accepting registrations. Local development can use the verification/reset URL returned by the API when SMTP is unset.
 
 Copy `frontend/.env.local.example` to `frontend/.env.local` and set `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000` for local development.
 
@@ -140,7 +142,7 @@ The root `render.yaml` defines a **free preview**, not production hosting. Rende
 2. In Vercel, import the repository and set **Root Directory** to `frontend`. Production `/api/*` requests are proxied through Next.js to the Render API, so no `NEXT_PUBLIC_API_URL` or browser CORS allowlist is needed. Set `API_PROXY_TARGET` only if the backend uses a different HTTPS URL, then redeploy.
 3. In Render, create a Blueprint from the same repository and select the root `render.yaml`. Set `FRONTEND_ORIGINS` to the exact Vercel HTTPS origin (no path or trailing slash), add the Supabase Postgres connection string as `SUPABASE_DATABASE_URL`, and set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for the owner login. The existing Render database resource remains available until you have verified a Supabase migration and switched the service.
    The backend's `backend/.python-version` pins Render to Python 3.13 for the currently pinned Pydantic dependencies.
-4. The default `API_PROXY_TARGET` is the Render service URL declared in `render.yaml`. If your Render service has a different URL, set that URL as Vercel's `API_PROXY_TARGET` Production environment variable and redeploy. Verify `https://<vercel-origin>/api/health` returns HTTP 200, then test player registration/sign-in and the owner email/password admin sign-in.
+4. The default `API_PROXY_TARGET` is the Render service URL declared in `render.yaml`. If your Render service has a different URL, set that URL as Vercel's `API_PROXY_TARGET` Production environment variable and redeploy. Set `APP_PUBLIC_URL` to the Vercel origin and configure SMTP credentials on the API. Verify `https://<vercel-origin>/api/health` returns HTTP 200, then test player verification, sign-in, password recovery, and the owner email/password admin sign-in.
 
 Change the administrator email or password by updating the backend environment secrets and restarting or redeploying the API. There is no public administrator registration flow.
 
@@ -149,7 +151,7 @@ Set `OPENAI_API_KEY` only in Render's backend environment if AI fixture seeding 
 ## Important limitations — not yet a production federation system
 
 - The live arena currently refreshes stored records by polling the API; it is not a true WebSocket push-scoring system.
-- AI fixture seeding is available only for singles entrants. Doubles/team roster support, court/time-slot scheduling, email verification, password reset, detailed audit logs, and fine-grained staff roles are not implemented.
+- AI fixture seeding is available only for singles entrants. Doubles/team roster support, court/time-slot scheduling, login rate limits, detailed audit logs, MFA, and fine-grained staff roles are not implemented.
 - Ranking points are a configurable demonstration rule, not an official table-tennis ranking formula. Do not publish official rankings until the responsible federation approves the methodology and data.
 - The calendar displays events entered by an administrator; it does not invent an official annual calendar.
 - The legal pages are starter text and must be reviewed and approved by the organisation before public registration.
