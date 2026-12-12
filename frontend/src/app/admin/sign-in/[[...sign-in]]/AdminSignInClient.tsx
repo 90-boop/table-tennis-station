@@ -23,12 +23,23 @@ export default function AdminSignInClient() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`${API}/api/auth/admin/login`, {
+      const credentials = JSON.stringify({ email, password });
+      let response = await fetch(`${API}/api/auth/admin/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: credentials,
         cache: "no-store",
       });
+      // Older Render deployments authenticate database-backed admins through
+      // the regular login route until the API service has been redeployed.
+      if (response.status === 404) {
+        response = await fetch(`${API}/api/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: credentials,
+          cache: "no-store",
+        });
+      }
       const payload = await response.json();
       if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "Administrator sign-in failed.");
       if (payload.user?.role !== "admin" || typeof payload.access_token !== "string") {
