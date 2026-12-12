@@ -34,7 +34,9 @@ from urllib.parse import urlsplit
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-app = FastAPI(title="Table Tennis Station API", version="4.0.0",
+API_VERSION = "4.0.1"
+
+app = FastAPI(title="Table Tennis Station API", version=API_VERSION,
               description="Local-first table tennis club and tournament management API.")
 
 def frontend_origins() -> list[str]:
@@ -147,7 +149,7 @@ def health():
         "status": "ok",
         "app": "Table Tennis Station",
         "database": engine.dialect.name,
-        "version": "4.0.0"
+        "version": API_VERSION
     }
 
 @app.post("/api/auth/register")
