@@ -509,6 +509,7 @@ body { background:#080809; color:#f8f5f6; }
 }
 /* Production-facing cleanup: use system fonts and local, predictable visuals. */
 :root { color-scheme:dark; }
+html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
 .hero::before {
   background:radial-gradient(ellipse at 82% 28%,#8de0cf25,transparent 26%),radial-gradient(ellipse at 12% 100%,#f5bfd118,transparent 42%);
   mix-blend-mode:screen;
